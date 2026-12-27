@@ -56,6 +56,7 @@ describe("InfoModal", () => {
     expect(
       screen.getByRole("link", { name: "Visit the film's page" }),
     ).toHaveAttribute("href", "https://example.test/sintel");
+    expect(video()).toHaveAttribute("autoplay");
     expect(video()).toHaveAttribute(
       "src",
       "https://example.test/sintel-720.mp4#t=36",
@@ -87,12 +88,28 @@ describe("InfoModal", () => {
     const player = screen.getByTestId("react-player");
     expect(player).toHaveAttribute("src", "https://www.youtube.com/watch?v=abc");
     expect(player).toHaveAttribute("controls");
+    expect(player).toHaveAttribute("data-playing", "true");
+    expect((player as HTMLVideoElement).muted).toBe(true);
     expect(screen.queryByRole("button", { name: /sound/ })).toBeNull();
     expect(screen.getByText("Trailer")).toBeInTheDocument();
     expect(screen.queryByText(/Free to share/)).toBeNull();
     expect(
       screen.getByRole("link", { name: "Open on YouTube" }),
     ).toBeInTheDocument();
+  });
+
+  it("starts nothing by itself for visitors who prefer less motion", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+
+    const { unmount } = show([makeTrailer()], "t1");
+    expect(screen.getByTestId("react-player")).toHaveAttribute(
+      "data-playing",
+      "false",
+    );
+    unmount();
+
+    show([makeMovie()]);
+    expect(video()).not.toHaveAttribute("autoplay");
   });
 
   it("leaves out whatever an older row doesn't have", () => {

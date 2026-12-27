@@ -6,6 +6,7 @@ import ReactPlayer from "react-player";
 import useInfoModal from "../hooks/useInfoModal";
 import useMovies from "../hooks/useMovies";
 import { isYouTube, startAt } from "../libs/media";
+import { prefersReducedMotion } from "../libs/motion";
 import FavoriteButton from "./FavoriteButton";
 import MovieCard from "./MovieCard";
 import PlayButton from "./PlayButton";
@@ -30,10 +31,20 @@ const relatedTo = (movie: Movie, movies: Movie[]) => {
 
 const Preview: React.FC<{ movie: Movie }> = ({ movie }) => {
   const [muted, setMuted] = useState(true);
+  const autoPlay = !prefersReducedMotion();
 
   if (isYouTube(movie.videoUrl)) {
+    // Muted, because browsers refuse to start a video with sound by themselves.
+    // YouTube's own controls turn it on.
     return (
-      <ReactPlayer src={movie.videoUrl} controls width="100%" height="100%" />
+      <ReactPlayer
+        src={movie.videoUrl}
+        playing={autoPlay}
+        muted
+        controls
+        width="100%"
+        height="100%"
+      />
     );
   }
 
@@ -41,7 +52,7 @@ const Preview: React.FC<{ movie: Movie }> = ({ movie }) => {
     <>
       <video
         className="size-full object-cover"
-        autoPlay
+        autoPlay={autoPlay}
         playsInline
         loop
         muted={muted}
