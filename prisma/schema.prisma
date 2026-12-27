@@ -68,4 +68,17 @@ model Movie {
   thumbnailUrl String
   genre        String
   duration     String
+
+  // Everything below is optional so rows written before the catalog existed
+  // stay valid. prisma/catalog.json is the source; prisma/seed.mjs writes it.
+  row          String? // shelf on the home page; falls back to `genre`
+  position     Int? // order across the whole catalog
+  kind         String? // "film" | "short" | "trailer"
+  year         Int?
+  director     String?
+  license      String?
+  sourceUrl    String?
+  previewUrl   String? // lighter file for the dialog, when there is one
+  previewStart Int? // seconds to skip so previews open past the titles
+  featured     Boolean? // eligible for the billboard
 }

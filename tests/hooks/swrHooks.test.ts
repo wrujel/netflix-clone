@@ -99,33 +99,32 @@ describe("SWR-backed hooks", () => {
     expect(useSWR).toHaveBeenCalledWith(null, fetcher, expect.any(Object));
   });
 
-  it("useMovies splits the catalogue into action, sci-fi and everything else", () => {
-    const action = { id: "a", genre: "Action" };
-    const scifi = { id: "s", genre: "Sci-Fi" };
-    const comedy = { id: "c", genre: "Comedy" };
-    useSWR.mockReturnValue(swrResult([action, scifi, comedy]));
+  it("useMovies groups the catalogue into rows, keeping its order", () => {
+    const dune = { id: "d", genre: "Sci-Fi", row: "Sci-Fi" };
+    const batman = { id: "b", genre: "Superhero", row: "Blockbuster Worlds" };
+    const alien = { id: "a", genre: "Sci-Fi", row: "Sci-Fi" };
+    const legacy = { id: "l", genre: "Comedy", row: null };
+    const movies = [dune, batman, alien, legacy];
+    useSWR.mockReturnValue(swrResult(movies));
 
     const { result } = renderHook(() => useMovies());
 
     expect(useSWR).toHaveBeenCalledWith("/api/movies", fetcher, NO_REVALIDATE);
-    expect(result.current.actionList).toEqual([action]);
-    expect(result.current.scifiList).toEqual([scifi]);
-    expect(result.current.otherList).toEqual([comedy]);
+    expect(result.current.movies).toBe(movies);
+    expect(result.current.rows).toEqual([
+      { title: "Sci-Fi", movies: [dune, alien] },
+      { title: "Blockbuster Worlds", movies: [batman] },
+      { title: "Comedy", movies: [legacy] },
+    ]);
   });
 
-  it("useMovies leaves every list undefined while the catalogue is still loading", () => {
-    useSWR.mockReturnValue({
-      data: undefined,
-      error: undefined,
-      isLoading: true,
-      mutate: vi.fn(),
-    });
+  it("useMovies has no rows while the catalogue is still loading", () => {
+    useSWR.mockReturnValue({ data: undefined, isLoading: true });
 
     const { result } = renderHook(() => useMovies());
 
-    expect(result.current.actionList).toBeUndefined();
-    expect(result.current.scifiList).toBeUndefined();
-    expect(result.current.otherList).toBeUndefined();
+    expect(result.current.movies).toBeUndefined();
+    expect(result.current.rows).toEqual([]);
     expect(result.current.isLoading).toBe(true);
   });
 

@@ -34,7 +34,7 @@ describe("/api/favorite", () => {
       });
       findUnique.mockResolvedValueOnce({ id: "m1" });
       const updated = { id: "u1", favoriteIds: ["m1"] };
-      update.mockResolvedValueOnce(updated);
+      update.mockResolvedValueOnce({ ...updated, hashedPassword: "hash" });
       const { req, res } = mocks("POST", { movieId: "m1" });
 
       await handler(req, res);
@@ -83,7 +83,7 @@ describe("/api/favorite", () => {
       });
       findUnique.mockResolvedValueOnce({ id: "m1" });
       const updated = { id: "u1", favoriteIds: ["m2"] };
-      update.mockResolvedValueOnce(updated);
+      update.mockResolvedValueOnce({ ...updated, hashedPassword: "hash" });
       const { req, res } = mocks("PATCH", { movieId: "m1" });
 
       await handler(req, res);

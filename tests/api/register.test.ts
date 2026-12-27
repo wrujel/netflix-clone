@@ -30,7 +30,10 @@ describe("POST /api/register", () => {
     findUnique.mockResolvedValueOnce(null);
     hash.mockResolvedValueOnce("hashed-secret");
     const created = { id: "u1", email: "new@example.com" };
-    create.mockResolvedValueOnce(created);
+    create.mockResolvedValueOnce({
+      ...created,
+      hashedPassword: "hashed-secret",
+    });
     const { req, res } = mocks("POST", {
       email: "new@example.com",
       password: "secret",

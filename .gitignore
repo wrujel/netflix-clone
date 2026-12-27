@@ -39,3 +39,6 @@ next-env.d.ts
 # test + audit artefacts
 .vitest.json
 audit.json
+
+# written by prisma/seed.mjs --write
+/prisma/backups

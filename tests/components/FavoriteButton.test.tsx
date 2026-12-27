@@ -81,14 +81,16 @@ describe("FavoriteButton", () => {
     });
   });
 
-  it("renders a plus icon off the list and a check on it", () => {
-    const { container: notFavorited } = renderButton([]);
-    const { container: favorited } = renderButton(["m1"]);
+  it("says what pressing it will do", () => {
+    const { unmount } = renderButton([]);
+    expect(
+      screen.getByRole("button", { name: "Add to My List" }),
+    ).toBeInTheDocument();
+    unmount();
 
-    expect(notFavorited.querySelector("svg")).toBeInTheDocument();
-    expect(favorited.querySelector("svg")).toBeInTheDocument();
-    expect(notFavorited.querySelector("svg")?.innerHTML).not.toBe(
-      favorited.querySelector("svg")?.innerHTML
-    );
+    renderButton(["m1"]);
+    expect(
+      screen.getByRole("button", { name: "Remove from My List" }),
+    ).toBeInTheDocument();
   });
 });

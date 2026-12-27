@@ -3,6 +3,7 @@ import React, { useCallback, useMemo } from "react";
 import useCurrentUser from "../hooks/useCurrentUser";
 import useFavorites from "../hooks/useFavorites";
 import { AiOutlineCheck, AiOutlinePlus } from "react-icons/ai";
+
 interface FavoriteButtonProps {
   movieId: string;
 }
@@ -39,12 +40,15 @@ const FavoriteButton: React.FC<FavoriteButtonProps> = ({ movieId }) => {
   const Icon = isFavorite ? AiOutlineCheck : AiOutlinePlus;
 
   return (
-    <div
+    <button
+      type="button"
       onClick={toggleFavorites}
-      className="cursor-pointer group/item w-6 h-6 lg:w-10 lg:h-10 border-white border-2 rounded-full flex justify-center items-center transition hover:border-neutral-300"
+      aria-label={isFavorite ? "Remove from My List" : "Add to My List"}
+      title={isFavorite ? "Remove from My List" : "Add to My List"}
+      className="grid size-9 place-items-center rounded-full border-2 border-white/80 bg-black/50 text-white transition hover:border-white hover:bg-black/80"
     >
-      <Icon className="text-white group-hover/item:text-neutral-300 w-4 lg:w-6" />
-    </div>
+      <Icon size={18} />
+    </button>
   );
 };
 

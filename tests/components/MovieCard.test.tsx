@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MovieCard from "../../components/MovieCard";
+import { makeMovie, makeTrailer } from "../helpers/movie";
 
 const { push, openModal } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -19,72 +20,60 @@ vi.mock("../../components/FavoriteButton", () => ({
   ),
 }));
 
-const movie = {
-  id: "m1",
-  title: "Sintel",
-  genre: "Sci-Fi",
-  duration: "15 minutes",
-  thumbnailUrl: "https://example.test/sintel.jpg",
-};
-
-const setViewportWidth = (width: number) =>
-  Object.defineProperty(window, "innerWidth", {
-    configurable: true,
-    writable: true,
-    value: width,
-  });
+const card = () => screen.getByRole("button", { name: /^Sintel/ });
 
 describe("MovieCard", () => {
   beforeEach(() => {
     push.mockReset();
     openModal.mockReset();
-    setViewportWidth(1280);
   });
 
-  it("renders both thumbnails and the metadata row", () => {
-    render(<MovieCard data={movie} />);
+  it("shows the artwork, title, year and length", () => {
+    const { container } = render(<MovieCard data={makeMovie()} />);
 
-    const thumbnails = screen.getAllByAltText("Thumbnail");
-    expect(thumbnails).toHaveLength(2);
-    expect(thumbnails[0]).toHaveAttribute("src", movie.thumbnailUrl);
-    expect(thumbnails[0]).toHaveAttribute("data-fill", "true");
-    expect(screen.getByText(movie.genre)).toBeInTheDocument();
-    expect(screen.getByText(movie.duration)).toBeInTheDocument();
-    expect(screen.getByText("favorite:m1")).toBeInTheDocument();
+    const image = container.querySelector("img");
+    expect(image).toHaveAttribute("src", "/images/films/sintel.webp");
+    // Lazy: with a full catalogue, eager images would all load at once.
+    expect(image).not.toHaveAttribute("data-priority");
+    expect(screen.getByText("Sintel")).toBeInTheDocument();
+    expect(screen.getByText("2010")).toBeInTheDocument();
+    expect(screen.getByText("15 min")).toBeInTheDocument();
+    expect(screen.queryByText("Trailer")).not.toBeInTheDocument();
   });
 
-  it("opens the watch page when the card is tapped on a phone", async () => {
-    setViewportWidth(390);
-    const { container } = render(<MovieCard data={movie} />);
+  it("labels trailers, and copes with a missing year", () => {
+    render(<MovieCard data={makeTrailer({ year: null })} />);
 
-    await userEvent.click(container.firstElementChild as Element);
-
-    expect(push).toHaveBeenCalledWith("/watch/m1");
+    expect(screen.getByText("Trailer")).toBeInTheDocument();
+    expect(screen.queryByText("2010")).not.toBeInTheDocument();
   });
 
-  it("does not navigate when the card is clicked on a wide screen", async () => {
-    const { container } = render(<MovieCard data={movie} />);
+  it("opens the dialog when clicked", async () => {
+    render(<MovieCard data={makeMovie()} />);
 
-    await userEvent.click(container.firstElementChild as Element);
+    await userEvent.click(card());
 
+    expect(openModal).toHaveBeenCalledExactlyOnceWith("m1");
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("plays the movie from the hover overlay", async () => {
-    const { container } = render(<MovieCard data={movie} />);
+  it("opens the dialog from the keyboard", async () => {
+    render(<MovieCard data={makeMovie()} />);
 
-    const play = container.querySelector(".bg-white") as Element;
-    await userEvent.click(play);
+    await userEvent.tab();
+    expect(card()).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
 
-    expect(push).toHaveBeenCalledWith("/watch/m1");
+    expect(openModal).toHaveBeenCalledExactlyOnceWith("m1");
   });
 
-  it("opens the info modal from the chevron", async () => {
-    const { container } = render(<MovieCard data={movie} />);
+  it("plays and saves without opening the dialog", async () => {
+    render(<MovieCard data={makeMovie()} />);
 
-    const chevron = container.querySelector(".border-white") as Element;
-    await userEvent.click(chevron);
+    await userEvent.click(screen.getByRole("button", { name: "Play Sintel" }));
+    await userEvent.click(screen.getByText("favorite:m1"));
 
-    expect(openModal).toHaveBeenCalledWith("m1");
+    expect(push).toHaveBeenCalledWith("/watch/m1");
+    expect(openModal).not.toHaveBeenCalled();
   });
 });

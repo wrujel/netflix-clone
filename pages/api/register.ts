@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { NextApiRequest, NextApiResponse } from "next";
 import prismadb from "../../libs/prismadb";
+import publicUser from "../../libs/publicUser";
 
 export default async function handler(
   req: NextApiRequest,
@@ -40,7 +41,7 @@ export default async function handler(
       },
     });
 
-    return res.status(200).json(newUser);
+    return res.status(200).json(publicUser(newUser));
   } catch (error: any) {
     return res.status(400).end();
   }

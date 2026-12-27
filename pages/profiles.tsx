@@ -1,8 +1,9 @@
 import { NextPageContext } from "next";
-import { getSession } from "next-auth/react";
-import useCurrentUser from "../hooks/useCurrentUser";
+import Head from "next/head";
 import { useRouter } from "next/navigation";
+import { getSession } from "next-auth/react";
 import Avatar from "../components/Avatar";
+import useCurrentUser from "../hooks/useCurrentUser";
 
 export async function getServerSideProps(context: NextPageContext) {
   const session = await getSession(context);
@@ -24,66 +25,39 @@ export async function getServerSideProps(context: NextPageContext) {
 const Profiles = () => {
   const router = useRouter();
   const { data: user } = useCurrentUser();
-  const isLoading = user === undefined;
 
   return (
-    <div className="flex items-center h-screen justify-center">
-      <div className="flex flex-col">
-        <h1 className="text-3xl md:text-6xl text-white text-center">
-          Who is watching
-        </h1>
-        <div className="flex items-center justify-center gap-8 mt-10">
-          <div onClick={() => !isLoading && router.push("/")}>
-            <div className="group flex-row w-44 mx-auto">
-              {isLoading ? (
-                <div
-                  className="flex flex-col items-center"
-                  aria-busy="true"
-                  aria-live="polite"
-                >
-                  <div className="w-44 h-44 rounded-full overflow-hidden bg-gradient-to-r from-neutral-700 via-neutral-600 to-neutral-700 animate-pulse shadow-inner" />
-                  <div className="mt-4 w-full flex flex-col items-center gap-2">
-                    <div className="h-4 bg-neutral-700 rounded-sm w-36" />
-                    <div className="h-3 bg-neutral-700 rounded-sm w-24" />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div
-                    className="
-                      w-44
-                      h-44
-                      rounded-md
-                      flex
-                      items-center
-                      justify-center
-                      border-2
-                      border-transparent
-                      group-hover:border-white
-                      group-hover:cursor-pointer
-                      overflow-hidden
-                    "
-                  >
-                    <Avatar />
-                  </div>
-                  <div
-                    className="
-                      mt-4
-                      text-gray-400
-                      text-2xl
-                      text-center
-                      group-hover:text-white
-                    "
-                  >
-                    {user?.name}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+    <main className="flex min-h-svh flex-col items-center justify-center gap-10 px-gutter">
+      <Head>
+        <title>Who&apos;s watching? | Netflix</title>
+      </Head>
+      <h1 className="text-center text-4xl font-extrabold tracking-tight text-balance font-stretch-expanded md:text-6xl">
+        Who&apos;s watching?
+      </h1>
+      {user ? (
+        <button
+          type="button"
+          onClick={() => router.push("/")}
+          className="group w-36 rounded-md md:w-44"
+        >
+          <span className="block overflow-hidden rounded-md ring-white transition group-hover:ring-4">
+            <Avatar className="w-full" />
+          </span>
+          <span className="mt-4 block truncate text-xl text-smoke transition group-hover:text-white">
+            {user.name}
+          </span>
+        </button>
+      ) : (
+        <div
+          aria-busy="true"
+          aria-label="Loading your profile"
+          className="w-36 animate-pulse md:w-44"
+        >
+          <div className="aspect-square rounded-md bg-surface" />
+          <div className="mx-auto mt-5 h-5 w-24 rounded-sm bg-surface" />
         </div>
-      </div>
-    </div>
+      )}
+    </main>
   );
 };
 

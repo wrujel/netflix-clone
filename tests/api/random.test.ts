@@ -22,22 +22,46 @@ describe("GET /api/random", () => {
     findMany.mockReset();
   });
 
-  it("returns one demo title, skipping a random number of rows", async () => {
-    const movie = { id: "m3", title: "Big Buck Bunny" };
+  it("returns one of the featured titles at random", async () => {
+    const featured = [{ id: "m1" }, { id: "m2" }, { id: "m3" }, { id: "m4" }];
     serverAuth.mockResolvedValueOnce({ user: { id: "u1" } });
-    findMany.mockResolvedValueOnce([movie]);
+    findMany.mockResolvedValueOnce(featured);
     vi.spyOn(Math, "random").mockReturnValue(0.75);
     const { req, res } = mocks("GET");
 
     await handler(req, res);
 
-    expect(findMany).toHaveBeenCalledWith({
-      where: { videoUrl: { startsWith: "https://commondatastorage" } },
-      take: 1,
-      skip: 3,
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      where: { featured: true },
     });
     expect(res._getStatusCode()).toBe(200);
-    expect(res._getJSONData()).toEqual(movie);
+    expect(res._getJSONData()).toEqual({ id: "m4" });
+  });
+
+  it("falls back to any title it can play itself", async () => {
+    const film = { id: "m2", videoUrl: "https://example.test/film.mp4" };
+    serverAuth.mockResolvedValueOnce({ user: { id: "u1" } });
+    findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { id: "m1", videoUrl: "https://youtu.be/abc" },
+        film,
+      ]);
+    const { req, res } = mocks("GET");
+
+    await handler(req, res);
+
+    expect(res._getJSONData()).toEqual(film);
+  });
+
+  it("answers 404 when nothing can go on the billboard", async () => {
+    serverAuth.mockResolvedValueOnce({ user: { id: "u1" } });
+    findMany.mockResolvedValue([]);
+    const { req, res } = mocks("GET");
+
+    await handler(req, res);
+
+    expect(res._getStatusCode()).toBe(404);
   });
 
   it("rejects anything other than GET", async () => {

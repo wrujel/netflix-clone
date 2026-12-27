@@ -1,62 +1,25 @@
 interface InputProps {
   id: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  value: string;
   label: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   type?: string;
+  autoComplete?: string;
 }
 
-const Input: React.FC<InputProps> = ({ id, onChange, value, label, type }) => {
-  return (
-    <div className="relative">
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={onChange}
-        required
-        className="
-          block
-          rounded-md
-          px-6
-          pt-6
-          pb-1
-          w-full
-          text-md
-          text-white
-          bg-neutral-700
-          appearance-none
-          focus:outline-hidden
-          focus:ring-0
-          peer
-  
-        "
-        placeholder=" "
-      />
-      <label
-        htmlFor={id}
-        className="
-          absolute
-          text-md
-          text-zinc-400
-          duration-150
-          transform
-          -translate-y-3
-          scale-75
-          top-[14px]
-          z-10
-          origin-[0]
-          left-6
-          peer-placeholder-shown:scale-100
-          peer-placeholder-shown:translate-y-0
-          peer-focus:scale-75
-          peer-focus:-translate-y-3
-        "
-      >
-        {label}
-      </label>
-    </div>
-  );
-};
+/** A line on the sign-in ticket: what you type is what the box office prints. */
+const Input: React.FC<InputProps> = ({ id, label, ...field }) => (
+  <div>
+    <label htmlFor={id} className="block text-sm font-semibold">
+      {label}
+    </label>
+    <input
+      id={id}
+      required
+      className="block w-full rounded-none border-b-2 border-ticket-ink/45 bg-transparent py-1 font-print text-lg text-ticket-ink scheme-light outline-none focus:border-ticket-ink focus:bg-black/8"
+      {...field}
+    />
+  </div>
+);
 
 export default Input;

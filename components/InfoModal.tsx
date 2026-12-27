@@ -1,140 +1,208 @@
-import { useCallback, useEffect, useState } from "react";
-import useInfoModal from "../hooks/useInfoModal";
-import useMovie from "../hooks/useMovie";
+import type { Movie } from "@prisma/client";
+import { useEffect, useRef, useState } from "react";
 import { AiOutlineClose } from "react-icons/ai";
-import PlayButton from "./PlayButton";
+import { BsVolumeMuteFill, BsVolumeUpFill } from "react-icons/bs";
+import ReactPlayer from "react-player";
+import useInfoModal from "../hooks/useInfoModal";
+import useMovies from "../hooks/useMovies";
+import { isYouTube, startAt } from "../libs/media";
 import FavoriteButton from "./FavoriteButton";
+import MovieCard from "./MovieCard";
+import PlayButton from "./PlayButton";
+
+const RELATED_COUNT = 6;
+
+const ROUND_BUTTON =
+  "grid size-10 place-items-center rounded-full bg-black/70 text-white transition hover:bg-black";
+
+/** The titles that follow this one in its row, wrapping around at the end. */
+const relatedTo = (movie: Movie, movies: Movie[]) => {
+  const row = movies.filter(
+    (other) => (other.row ?? other.genre) === (movie.row ?? movie.genre),
+  );
+  const index = row.findIndex((other) => other.id === movie.id);
+
+  return [...row.slice(index + 1), ...row.slice(0, index)].slice(
+    0,
+    RELATED_COUNT,
+  );
+};
+
+const Preview: React.FC<{ movie: Movie }> = ({ movie }) => {
+  const [muted, setMuted] = useState(true);
+
+  if (isYouTube(movie.videoUrl)) {
+    return (
+      <ReactPlayer src={movie.videoUrl} controls width="100%" height="100%" />
+    );
+  }
+
+  return (
+    <>
+      <video
+        className="size-full object-cover"
+        autoPlay
+        playsInline
+        loop
+        muted={muted}
+        poster={movie.thumbnailUrl}
+        src={startAt(movie.previewUrl ?? movie.videoUrl, movie.previewStart)}
+      />
+      <button
+        type="button"
+        onClick={() => setMuted((current) => !current)}
+        aria-label={muted ? "Turn sound on" : "Turn sound off"}
+        className={`${ROUND_BUTTON} absolute bottom-3 right-3`}
+      >
+        {muted ? <BsVolumeMuteFill size={20} /> : <BsVolumeUpFill size={20} />}
+      </button>
+    </>
+  );
+};
+
+const Details: React.FC<{ movie: Movie; related: Movie[] }> = ({
+  movie,
+  related,
+}) => (
+  // Keyed by the caller: a new title starts muted and scrolled to the top.
+  // YouTube doesn't allow anything on top of its player, so those titles leave a
+  // strip above it for the close button.
+  <div
+    className={`max-h-[inherit] overflow-y-auto overscroll-contain ${
+      isYouTube(movie.videoUrl) ? "pt-14" : ""
+    }`}
+  >
+    {/* The artwork shows through until YouTube's player has loaded. */}
+    <div
+      className="relative aspect-video bg-black bg-cover bg-center"
+      style={{ backgroundImage: `url("${movie.thumbnailUrl}")` }}
+    >
+      <Preview movie={movie} />
+    </div>
+
+    <div className="space-y-6 p-5 md:p-8">
+      <div className="space-y-4">
+        <h2
+          id="info-title"
+          className="text-2xl font-extrabold leading-tight text-balance font-stretch-expanded md:text-4xl"
+        >
+          {movie.title}
+        </h2>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-smoke">
+          {movie.kind === "trailer" && (
+            <li className="rounded-sm bg-white/15 px-1.5 text-white">Trailer</li>
+          )}
+          {movie.year && <li>{movie.year}</li>}
+          <li>{movie.duration}</li>
+          <li>{movie.genre}</li>
+        </ul>
+        <div className="flex items-center gap-3">
+          <PlayButton movieId={movie.id} />
+          <FavoriteButton movieId={movie.id} />
+        </div>
+      </div>
+
+      <div className="max-w-[65ch] space-y-3">
+        <p className="text-base leading-relaxed md:text-lg">
+          {movie.description}
+        </p>
+        {movie.director && (
+          <p className="text-sm text-smoke">Directed by {movie.director}</p>
+        )}
+        {movie.sourceUrl && (
+          <p className="text-sm text-smoke">
+            {movie.license && `Free to share under ${movie.license}. `}
+            <a
+              href={movie.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-white underline underline-offset-4 hover:no-underline"
+            >
+              {isYouTube(movie.sourceUrl)
+                ? "Open on YouTube"
+                : "Visit the film's page"}
+            </a>
+          </p>
+        )}
+      </div>
+
+      {related.length > 0 && (
+        <section aria-labelledby="related-title">
+          <h3 id="related-title" className="mb-3 text-lg font-bold">
+            More like this
+          </h3>
+          <div className="grid grid-cols-2 gap-x-2 gap-y-4 md:grid-cols-3">
+            {related.map((other) => (
+              <MovieCard key={other.id} data={other} />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  </div>
+);
 
 interface InfoModalProps {
   visible?: boolean;
-  onClose: any;
+  onClose: () => void;
 }
 
 const InfoModal: React.FC<InfoModalProps> = ({ visible, onClose }) => {
-  const [isVisible, setIsVisible] = useState(!!visible);
-
+  const dialog = useRef<HTMLDialogElement>(null);
   const { movieId } = useInfoModal();
-  const { data = {} } = useMovie(movieId);
+  const { movies = [] } = useMovies();
+  const movie = movies.find(({ id }) => id === movieId);
 
   useEffect(() => {
-    // Deliberate: the modal must paint once at scale-0 before flipping to
-    // scale-100, otherwise the CSS enter transition has nothing to animate.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsVisible(!!visible);
+    // showModal() is what brings the focus trap, Esc and the backdrop. It
+    // throws on a dialog that is already open, which Strict Mode would cause.
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
   }, [visible]);
-
-  const handleClose = useCallback(() => {
-    setIsVisible(false);
-    setTimeout(() => {
-      onClose();
-    }, 300);
-  }, [onClose]);
 
   if (!visible) return null;
 
+  // close() hands focus back to the card, but its event arrives a moment later.
+  // Waiting for that event could close a title opened in the meantime, so the
+  // store is told right away; onClose below is for Esc.
+  const close = () => {
+    dialog.current?.close();
+    onClose();
+  };
+
   return (
-    <div
-      className="
-        z-50
-        transition
-        duration-300
-        bg-black/80
-        flex
-        justify-center
-        items-center
-        overflow-y-auto
-        overflow-x-hidden
-        fixed
-        inset-0
-      "
+    <dialog
+      ref={dialog}
+      aria-labelledby="info-title"
+      onClose={onClose}
+      onClick={(event) => {
+        // The content covers the dialog, so only the backdrop hits it directly.
+        if (event.target === event.currentTarget) close();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(56rem,calc(100%-1.5rem))] max-w-none animate-dialog-in overflow-hidden rounded-lg bg-[#1b1b1b] p-0 text-white shadow-2xl backdrop:bg-black/80"
     >
-      <div
-        className="
-          relative
-          w-auto
-          mx-auto
-          max-w-3xl
-          rounded-md
-          overflow-hidden
-        "
-      >
-        <div
-          className={`
-            ${isVisible ? "scale-100" : "scale-0"}
-            transform
-            duration-300
-            relative
-            flex-auto
-            bg-zinc-900
-            drop-shadow-md
-          `}
-        >
-          <div className="relative h-96">
-            <video
-              className="
-                w-full
-                brightness-[60%]
-                object-cover
-                h-full
-              "
-              autoPlay
-              muted
-              loop
-              src={data?.videoUrl}
-              poster={data?.thumbnailUrl}
-            />
-            <div
-              onClick={handleClose}
-              className="
-                cursor-pointer
-                absolute
-                top-3
-                right-3
-                h-10
-                w-10
-                rounded-full
-                bg-black/70
-                flex
-                items-center
-                justify-center
-              "
-            >
-              <AiOutlineClose className="text-white" size={20} />
-            </div>
-            <div
-              className="
-                absolute
-                bottom-[10%]
-                left-10
-              "
-            >
-              <p
-                className="
-                  text-white
-                  text-3xl md:text-4xl
-                  h-full
-                  lg:text-5xl
-                  font-bold
-                  mb-8
-                "
-              >
-                {data?.title}
-              </p>
-              <div className="flex flex-row gap-4 items-center">
-                <PlayButton movieId={data?.id} />
-                <FavoriteButton movieId={data?.id} />
-              </div>
-            </div>
-          </div>
-          <div className="px-12 py-8">
-            <p className="text-green-400 font-semibold text-lg">New</p>
-            <p className="text-white text-lg">{data?.duration}</p>
-            <p className="text-white text-lg">{data?.genre}</p>
-            <p className="text-white text-lg">{data?.description}</p>
-          </div>
+      {movie ? (
+        <Details
+          key={movie.id}
+          movie={movie}
+          related={relatedTo(movie, movies)}
+        />
+      ) : (
+        <div aria-busy="true" className="aspect-video animate-pulse bg-surface">
+          <h2 id="info-title" className="sr-only">
+            Loading title
+          </h2>
         </div>
-      </div>
-    </div>
+      )}
+      <button
+        type="button"
+        onClick={close}
+        aria-label="Close"
+        className={`${ROUND_BUTTON} absolute right-4 top-2`}
+      >
+        <AiOutlineClose size={20} />
+      </button>
+    </dialog>
   );
 };
 

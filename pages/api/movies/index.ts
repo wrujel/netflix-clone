@@ -14,7 +14,9 @@ export default async function handler(
   try {
     await serverAuth(req, res);
 
-    const movies = await prismadb.movie.findMany();
+    const movies = await prismadb.movie.findMany({
+      orderBy: { position: "asc" },
+    });
 
     return res.status(200).json(movies);
   } catch (error: any) {

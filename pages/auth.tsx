@@ -1,259 +1,233 @@
 import axios from "axios";
+import Head from "next/head";
 import { signIn } from "next-auth/react";
-import Image from "next/image";
-import { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/router";
-import Input from "../components/Input";
-import Loading from "../components/Loading";
-
+import { useState } from "react";
 import { FaGithub } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
 
+import Curtain from "../components/auth/Curtain";
+import Ticket from "../components/auth/Ticket";
+import Input from "../components/Input";
 import Logo from "../components/Logo";
-import background from "../public/images/hero.jpg";
+import { prefersReducedMotion } from "../libs/motion";
+
+const DESTINATION = "/profiles";
+
+/** How long the tear and the curtain take; see [data-torn] in globals.css. */
+const EXIT_MS = 1250;
+
+const REFUSED = "refused";
+
+const COPY = {
+  login: {
+    heading: "Sign in",
+    submit: "Sign in",
+    pending: "Checking your ticket…",
+    question: "New here?",
+    toggle: "Create an account",
+  },
+  register: {
+    heading: "Create account",
+    submit: "Create account",
+    pending: "Printing your ticket…",
+    question: "Already have an account?",
+    toggle: "Sign in",
+  },
+};
+
+const problemWith = (cause: any) => {
+  if (cause.response?.status === 422)
+    return "That email already has an account. Sign in instead.";
+  if (cause.message === REFUSED)
+    return "That email and password don't match. Check them and try again.";
+  return "We couldn't reach the box office. Check your connection and try again.";
+};
+
+/** Google and GitHub report their failures by coming back with ?error=. */
+const providerProblem = (code: unknown) => {
+  if (!code) return null;
+  if (code === "OAuthAccountNotLinked")
+    return "That email already has an account. Sign in the way you did before.";
+  return "That sign-in didn't go through. Try again or use another option.";
+};
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const OPTION =
+  "flex items-center justify-center gap-2.5 rounded-md bg-black/65 px-4 py-3 text-sm font-semibold text-white transition hover:bg-black/85 disabled:opacity-50";
 
 const Auth = () => {
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-
-  const [variant, setVariant] = useState("login");
-  const [isGuestLoading, setIsGuestLoading] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const toggleVariant = useCallback(() => {
-    setVariant((currentVariant) =>
-      currentVariant === "login" ? "register" : "login"
-    );
-  }, []);
-
   const router = useRouter();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [variant, setVariant] = useState<keyof typeof COPY>("login");
+  const [pending, setPending] = useState<"form" | "guest" | null>(null);
+  const [torn, setTorn] = useState(false);
+  // undefined until something happens here; until then the URL may hold one.
+  const [problem, setProblem] = useState<string | null>();
 
-  useEffect(() => {
-    // If navigation starts or completes, clear loading to avoid stale overlay
-    const handleRouteChange = () => {
-      setIsLoading(false);
-      setIsGuestLoading(false);
-    };
+  const copy = COPY[variant];
+  const message =
+    problem === undefined ? providerProblem(router.query.error) : problem;
 
-    router.events.on("routeChangeComplete", handleRouteChange);
-    router.events.on("routeChangeError", handleRouteChange);
+  const enter = async (credentials: { email: string; password: string }) => {
+    const result = await signIn("credentials", {
+      ...credentials,
+      redirect: false,
+    });
+    if (result?.error) throw new Error(REFUSED);
 
-    // cleanup on unmount
-    return () => {
-      router.events.off("routeChangeComplete", handleRouteChange);
-      router.events.off("routeChangeError", handleRouteChange);
-    };
-  }, [router.events]);
+    setTorn(true);
+    if (!prefersReducedMotion()) await wait(EXIT_MS);
+    await router.push(DESTINATION);
+  };
 
-  const login = useCallback(async () => {
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProblem(null);
+    setPending("form");
+
     try {
-      setIsLoading(true);
-      await signIn("credentials", {
-        email,
-        password,
-        callbackUrl: "/profiles",
-      });
-      // Do not setIsLoading(false) here — wait for router event to clear after navigation
-    } catch (error: any) {
-      // on error, clear loading so the UI is usable again
-      setIsLoading(false);
-      throw new Error(error);
+      if (variant === "register")
+        await axios.post("/api/register", { email, name, password });
+      await enter({ email, password });
+    } catch (cause) {
+      setProblem(problemWith(cause));
+      setPending(null);
     }
-  }, [email, password]);
+  };
 
-  const register = useCallback(async () => {
+  const enterAsGuest = async () => {
+    setProblem(null);
+    setPending("guest");
+
     try {
-      setIsLoading(true);
-      await axios.post("/api/register", {
-        email,
-        name,
-        password,
-      });
-
-      await login();
-      // loading will be cleared after route change
-    } catch (error: any) {
-      setIsLoading(false);
-      throw new Error(error);
+      const { data } = await axios.post("/api/guest");
+      await enter(data);
+    } catch {
+      setProblem("Guest passes aren't available right now. Try again shortly.");
+      setPending(null);
     }
-  }, [email, name, password, login]);
+  };
 
-  const guestLogin = useCallback(async () => {
-    try {
-      setIsGuestLoading(true);
-      setIsLoading(true);
-      const response = await axios.post("/api/guest");
-
-      const { email: guestEmail, password: guestPassword } = response.data;
-
-      await signIn("credentials", {
-        email: guestEmail,
-        password: guestPassword,
-        callbackUrl: "/profiles",
-      });
-      // loading cleared on route change
-    } catch (error: any) {
-      console.error(error);
-      setIsGuestLoading(false);
-      setIsLoading(false);
-    }
-  }, []);
+  const switchVariant = () => {
+    setProblem(null);
+    setVariant(variant === "login" ? "register" : "login");
+  };
 
   return (
-    <>
-      <div className="absolute -z-10 h-full w-full">
-        <Image
-          src={background}
-          alt="background"
-          fill
-          style={{ objectFit: "cover" }}
-        />
-      </div>
-      <div className="relative">
-        <div className="bg-black lg:bg-black/50 h-screen">
-          <nav className="px-12 py-5">
-            <div className="w-[200px]">
-              <Logo />
-            </div>
-          </nav>
-          <div className="flex justify-center">
-            <div className="bg-black/70 px-16 py-16 self-center mt-2 lg:w-2/5 lg:max-w-md rounded-md w-full">
-              <h2 className="text-white text-4xl mb-8 font-semibold">
-                {variant === "login" ? "Sign In" : "Register"}
-              </h2>
-              <div className="flex flex-col gap-4">
-                {variant === "register" && (
-                  <Input
-                    id="name"
-                    label="Username"
-                    type="text"
-                    onChange={(e) => setName(e.target.value)}
-                    value={name}
-                  />
-                )}
-                <Input
-                  id="email"
-                  label="Email"
-                  type="text"
-                  onChange={(e) => setEmail(e.target.value)}
-                  value={email}
-                />
-                <Input
-                  id="password"
-                  label="Password"
-                  type="password"
-                  onChange={(e) => setPassword(e.target.value)}
-                  value={password}
-                />
-              </div>
-              <button
-                onClick={variant === "login" ? login : register}
-                disabled={isLoading}
-                className="
-                  bg-red-600
-                  py-3
-                  text-white
-                  rounded-md
-                  w-full
-                  mt-10
-                  hover-bg-red-700
-                  transition
-                  translate-y-0.5
-                "
-              >
-                {isLoading
-                  ? variant === "login"
-                    ? "Signing in..."
-                    : "Creating account..."
-                  : variant === "login"
-                  ? "Login"
-                  : "Sign up"}
-              </button>
-              <button
-                onClick={guestLogin}
-                disabled={isGuestLoading}
-                className="
-                  bg-neutral-700
-                  py-3
-                  text-white
-                  rounded-md
-                  w-full
-                  mt-4
-                  hover:opacity-90
-                  transition
-                "
-              >
-                {isGuestLoading
-                  ? "Continuing as Guest..."
-                  : "Continue as Guest"}
-              </button>
-              <div
-                className="
-                  flex
-                  flex-row
-                  items-center
-                  gap-4
-                  mt-8
-                  justify-center
-                "
-              >
-                <div
-                  id="google-login"
-                  onClick={() => signIn("google", { callbackUrl: "/profiles" })}
-                  className="
-                    w-10
-                    h-10
-                    bg-white
-                    rounded-full
-                    flex
-                    items-center
-                    justify-center
-                    cursor-pointer
-                    hover:opacity-80
-                    transition
-                  "
-                >
-                  <FcGoogle size={30} />
-                </div>
-                <div
-                  id="github-login"
-                  onClick={() => signIn("github", { callbackUrl: "/profiles" })}
-                  className="
-                    w-10
-                    h-10
-                    bg-white
-                    rounded-full
-                    flex
-                    items-center
-                    justify-center
-                    cursor-pointer
-                    hover:opacity-80
-                    transition
-                  "
-                >
-                  <FaGithub size={30} />
-                </div>
-              </div>
-              <p className="text-neutral-500 mt-12">
-                {variant === "login"
-                  ? "First time using Netflix?"
-                  : "Already have an account?"}
-                <span
-                  onClick={toggleVariant}
-                  className="text-white ml-1 hover:underline cursor-pointer "
-                >
-                  {variant === "login" ? "Create an account" : "Login"}
-                </span>
+    <div
+      data-torn={torn}
+      className="relative isolate flex min-h-svh flex-col overflow-hidden"
+    >
+      <Head>
+        <title>{`${copy.heading} | Netflix`}</title>
+      </Head>
+      <Curtain />
+
+      <header className="bg-linear-to-b from-black/90 to-transparent px-gutter pb-10 pt-6">
+        <Logo className="h-7 w-auto md:h-9" />
+      </header>
+
+      <main className="flex flex-1 flex-col items-center justify-center gap-6 px-4 pb-12">
+        <Ticket holder={name || email} isVoid={!!message}>
+          <h1 className="pr-24 text-3xl font-black leading-none tracking-tight text-balance font-stretch-expanded md:text-4xl">
+            {copy.heading}
+          </h1>
+
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            {variant === "register" && (
+              <Input
+                id="name"
+                label="Name"
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+            <Input
+              id="email"
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <Input
+              id="password"
+              label="Password"
+              type="password"
+              autoComplete={
+                variant === "login" ? "current-password" : "new-password"
+              }
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+
+            {message && (
+              <p role="alert" className="font-semibold text-[#7d0008]">
+                {message}
               </p>
-            </div>
-          </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={pending !== null}
+              className="w-full rounded-md bg-ticket-ink py-3 font-bold text-white transition hover:bg-black disabled:opacity-80"
+            >
+              {pending === "form" ? copy.pending : copy.submit}
+            </button>
+          </form>
+
+          <p className="mt-4 text-sm">
+            {copy.question}{" "}
+            <button
+              type="button"
+              onClick={switchVariant}
+              disabled={pending !== null}
+              className="font-bold underline underline-offset-4 hover:no-underline"
+            >
+              {copy.toggle}
+            </button>
+          </p>
+        </Ticket>
+
+        <div
+          className={`grid w-full max-w-104 gap-2 transition-opacity md:max-w-176 md:grid-cols-3 ${
+            torn ? "opacity-0" : ""
+          }`}
+        >
+          <button
+            type="button"
+            onClick={enterAsGuest}
+            disabled={pending !== null}
+            className={OPTION}
+          >
+            {pending === "guest" ? "Getting your pass…" : "Use a guest pass"}
+          </button>
+          <button
+            type="button"
+            onClick={() => signIn("google", { callbackUrl: DESTINATION })}
+            disabled={pending !== null}
+            className={OPTION}
+          >
+            <FcGoogle size={20} />
+            Continue with Google
+          </button>
+          <button
+            type="button"
+            onClick={() => signIn("github", { callbackUrl: DESTINATION })}
+            disabled={pending !== null}
+            className={OPTION}
+          >
+            <FaGithub size={20} />
+            Continue with GitHub
+          </button>
         </div>
-      </div>
-      {isLoading && (
-        <Loading message={variant === "login" ? "Signing in" : "Processing"} />
-      )}
-    </>
+      </main>
+    </div>
   );
 };
 

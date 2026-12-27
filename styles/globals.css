@@ -5,10 +5,32 @@
 @source "../pages";
 @source "../components";
 
-/* v4 keeps theme configuration in CSS. These are the keyframes and animations
-   that used to live in tailwind.config.js. */
+/* Archivo carries the whole interface; its width axis separates titles (expanded)
+   from fine print (condensed). The dot-matrix face is reserved for what the box
+   office prints on the ticket. `inline`, because next/font defines both variables
+   on the wrapper in pages/_app.tsx and not on :root. */
+@theme inline {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-print: var(--font-dot), ui-monospace, monospace;
+}
+
 @theme {
+  --color-screen: #141414;
+  --color-surface: #232323;
+  --color-smoke: #b3b3b3;
+  --color-brand: #e50914;
+  --color-brand-dark: #b20710;
+  --color-velvet: #8a0b14;
+  --color-velvet-dark: #3a0307;
+  --color-ticket: #f4b92e;
+  --color-ticket-dark: #dc9f12;
+  --color-ticket-ink: #1d1304;
+
+  --spacing-gutter: clamp(1rem, 4vw, 3.75rem);
+
   --animate-fade-in: fade-in 220ms ease-out forwards;
+  --animate-dialog-in: dialog-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-stamp: stamp 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
   --animate-bar-1: bar-pulse 900ms cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
   --animate-bar-2: bar-pulse 900ms cubic-bezier(0.2, 0.8, 0.2, 1) infinite 0.12s;
   --animate-bar-3: bar-pulse 900ms cubic-bezier(0.2, 0.8, 0.2, 1) infinite 0.26s;
@@ -21,6 +43,28 @@
     100% {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes dialog-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes stamp {
+    0% {
+      opacity: 0;
+      transform: scale(1.8);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
     }
   }
 
@@ -37,14 +81,199 @@
   }
 }
 
-body {
-  @apply bg-zinc-900 overflow-x-hidden;
+@layer base {
+  html {
+    @apply h-full;
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  /* The page behind an open dialog must not scroll, nor shift sideways when its
+     scrollbar goes away. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+  }
+
+  body {
+    @apply bg-screen text-white overflow-x-hidden;
+  }
+
+  #__next {
+    @apply h-full;
+  }
+
+  /* Tailwind v4 leaves buttons with the default arrow cursor. */
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
 }
 
-#__next {
-  @apply h-full;
+@layer components {
+  /* A shelf of cards: swipe on touch, arrows on desktop, no visible scrollbar. */
+  .shelf {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(9.5rem, 42vw, 11rem);
+    gap: 0.5rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--spacing-gutter);
+    padding-inline: var(--spacing-gutter);
+    scrollbar-width: none;
+  }
+
+  .shelf > * {
+    scroll-snap-align: start;
+  }
+
+  @media (min-width: 40rem) {
+    .shelf {
+      grid-auto-columns: clamp(12rem, 23vw, 19rem);
+    }
+  }
+
+  /* --- Sign-in stage ------------------------------------------------------ */
+
+  /* Velvet folds: one repeating gradient for the pleats, one for the falloff. */
+  .curtain-half {
+    background-image:
+      linear-gradient(to bottom, transparent 55%, rgb(0 0 0 / 0.55)),
+      repeating-linear-gradient(
+        to right,
+        var(--color-velvet-dark) 0,
+        var(--color-velvet) 1.6rem,
+        #a5101b 2.3rem,
+        var(--color-velvet) 3rem,
+        var(--color-velvet-dark) 4.6rem
+      );
+    transition: transform 800ms cubic-bezier(0.7, 0, 0.3, 1);
+  }
+
+  /* Card stock with a half-moon bitten out of each end of the tear line. The two
+     pieces share one notch size, so the bites line up into full circles. */
+  .ticket-body,
+  .ticket-stub {
+    --bite: #0000 0.8rem, #000 calc(0.8rem + 0.5px);
+    background-color: var(--color-ticket);
+    background-image: radial-gradient(
+      rgb(120 72 0 / 0.14) 0.5px,
+      transparent 0.6px
+    );
+    background-size: 5px 5px;
+    mask-composite: intersect;
+  }
+
+  /* Stacked on a phone: the ticket tears across. */
+  .ticket-body {
+    mask-image:
+      radial-gradient(circle at 0 100%, var(--bite)),
+      radial-gradient(circle at 100% 100%, var(--bite));
+  }
+
+  .ticket-stub {
+    border-top: 2px dashed rgb(29 19 4 / 0.55);
+    mask-image:
+      radial-gradient(circle at 0 0, var(--bite)),
+      radial-gradient(circle at 100% 0, var(--bite));
+    transition:
+      transform 520ms cubic-bezier(0.5, 0, 0.8, 0.4),
+      opacity 520ms ease-in;
+  }
+
+  /* Side by side on anything wider: it tears down. */
+  @media (min-width: 48rem) {
+    .ticket-body {
+      mask-image:
+        radial-gradient(circle at 100% 0, var(--bite)),
+        radial-gradient(circle at 100% 100%, var(--bite));
+    }
+
+    .ticket-stub {
+      border-top: 0;
+      border-left: 2px dashed rgb(29 19 4 / 0.55);
+      mask-image:
+        radial-gradient(circle at 0 0, var(--bite)),
+        radial-gradient(circle at 0 100%, var(--bite));
+    }
+  }
+
+  /* data-torn is set once the sign-in succeeds; pages/auth.tsx waits for these
+     transitions before it navigates. */
+  [data-torn="true"] .ticket-stub {
+    transform: translate(18%, 40%) rotate(16deg);
+    opacity: 0;
+  }
+
+  .ticket-body {
+    transition: transform 620ms cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+
+  [data-torn="true"] .ticket-body {
+    transform: translateY(110svh);
+    transition-delay: 420ms;
+  }
+
+  /* On card stock the focus ring and browser autofill have to turn to ink. */
+  .ticket-body :focus-visible {
+    outline-color: var(--color-ticket-ink);
+  }
+
+  .ticket-body input:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-ticket-ink);
+    box-shadow: inset 0 0 0 6rem var(--color-ticket);
+  }
+
+  /* Printed bars: uneven widths, so it reads as a code and not as stripes. */
+  .ticket-barcode {
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--color-ticket-ink) 0 2px,
+      transparent 2px 4px,
+      var(--color-ticket-ink) 4px 8px,
+      transparent 8px 10px,
+      var(--color-ticket-ink) 10px 11px,
+      transparent 11px 15px,
+      var(--color-ticket-ink) 15px 18px,
+      transparent 18px 19px
+    );
+  }
+
+  [data-torn="true"] .curtain-half {
+    transition-delay: 480ms;
+  }
+
+  [data-torn="true"] .curtain-half[data-side="left"] {
+    transform: translateX(-101%);
+  }
+
+  /* This half is mirrored, so "outwards" is negative here too. */
+  [data-torn="true"] .curtain-half[data-side="right"] {
+    transform: translateX(-101%);
+  }
 }
 
-html {
-  @apply h-full;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
 }

@@ -12,6 +12,8 @@ export default defineConfig({
       // next/image needs the Next runtime (image config, loaders) to render.
       // The stub keeps the props observable while rendering a plain <img>.
       { find: /^next\/image$/, replacement: stub("next-image.tsx") },
+      // next/font is resolved by Next's compiler, which tests don't run.
+      { find: /^next\/font\/google$/, replacement: stub("next-font.ts") },
       // react-player pulls in custom media elements that jsdom cannot mount.
       { find: /^react-player$/, replacement: stub("react-player.tsx") },
     ],

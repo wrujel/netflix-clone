@@ -1,6 +1,6 @@
 import { signOut } from "next-auth/react";
-import Avatar from "./Avatar";
 import useCurrentUser from "../hooks/useCurrentUser";
+import Avatar from "./Avatar";
 
 interface AccountMenuProps {
   visible?: boolean;
@@ -12,50 +12,18 @@ const AccountMenu: React.FC<AccountMenuProps> = ({ visible }) => {
   if (!visible) return null;
 
   return (
-    <div
-      className="
-        bg-black
-        w-56
-        absolute
-        top-14
-        right-0
-        py-5
-        flex-col
-        border-gray-800
-        flex
-      "
-    >
-      <div className="flex flex-col gap-3">
-        <div
-          className="
-            px-3 
-            group/item 
-            flex 
-            flex-row 
-            gap-3 
-            items-center 
-            w-full
-          "
-        >
-          <Avatar className="w-8 rounded-md" />
-          <p className="text-white text-sm group-hover/item:underline">
-            {data?.name}
-          </p>
-        </div>
-        <hr className="bg-gray-600 border-0 h-px my-4" />
-        <div
-          onClick={() => signOut()}
-          className="
-            px-3
-            text-center
-            text-white
-            text-sm
-            hover:underline
-          "
-        >
-          Sign out of Netflix
-        </div>
+    <div className="absolute right-0 top-full mt-3 w-60 animate-fade-in rounded-md bg-surface p-2 shadow-xl">
+      <div className="flex items-center gap-3 p-3">
+        <Avatar className="w-8 rounded-md" />
+        <p className="truncate text-sm font-medium">{data?.name}</p>
       </div>
+      <button
+        type="button"
+        onClick={() => signOut()}
+        className="w-full rounded-sm p-3 text-left text-sm transition hover:bg-white/10"
+      >
+        Sign out of Netflix
+      </button>
     </div>
   );
 };

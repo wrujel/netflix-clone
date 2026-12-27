@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
+import publicUser from "../../libs/publicUser";
 import serverAuth from "../../libs/serverAuth";
 
 export default async function handler(
@@ -13,7 +14,7 @@ export default async function handler(
   try {
     const { user } = await serverAuth(req, res);
 
-    return res.status(200).json(user);
+    return res.status(200).json(publicUser(user));
   } catch (error: any) {
     return res.status(400).end();
   }

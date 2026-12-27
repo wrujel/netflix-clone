@@ -12,6 +12,7 @@ const { getSession, useCurrentUser, push } = vi.hoisted(() => ({
 }));
 
 vi.mock("next-auth/react", () => ({ getSession }));
+vi.mock("next/head", () => ({ default: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../hooks/useCurrentUser", () => ({ default: useCurrentUser }));
 
@@ -44,7 +45,7 @@ describe("Profiles", () => {
   it("shows the profile once the user has loaded", () => {
     render(<Profiles />);
 
-    expect(screen.getByText("Who is watching")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Who's watching?" })).toBeInTheDocument();
     expect(screen.getByText("Ada")).toBeInTheDocument();
     expect(screen.getByAltText("Avatar")).toBeInTheDocument();
   });
@@ -61,19 +62,16 @@ describe("Profiles", () => {
   it("enters the app when the loaded profile is picked", async () => {
     render(<Profiles />);
 
-    await userEvent.click(screen.getByText("Ada"));
+    await userEvent.click(screen.getByRole("button", { name: /Ada/ }));
 
     expect(push).toHaveBeenCalledWith("/");
   });
 
-  it("ignores clicks while the profile is still loading", async () => {
+  it("has nothing to press while the profile is still loading", () => {
     useCurrentUser.mockReturnValue({ data: undefined });
 
-    const { container } = render(<Profiles />);
-    await userEvent.click(
-      container.querySelector('[aria-busy="true"]') as Element
-    );
+    render(<Profiles />);
 
-    expect(push).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

@@ -7,7 +7,7 @@ const Loading: React.FC<Props> = ({ message = "Please wait" }) => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.85)]"
+      className="absolute inset-0 flex items-center justify-center"
     >
       <div className="flex flex-col items-center gap-4 animate-fade-in">
         <span className="sr-only">{message}</span>

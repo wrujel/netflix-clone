@@ -37,6 +37,7 @@ describe("GET /api/movies", () => {
 
     await listHandler(req, res);
 
+    expect(findMany).toHaveBeenCalledWith({ orderBy: { position: "asc" } });
     expect(res._getStatusCode()).toBe(200);
     expect(res._getJSONData()).toEqual(movies);
   });

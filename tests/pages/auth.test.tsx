@@ -3,99 +3,159 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Auth from "../../pages/auth";
-import { withSwallowedRejection } from "../helpers/rejections";
 
-const { post, signIn, on, off } = vi.hoisted(() => ({
+const { post, signIn, push, query } = vi.hoisted(() => ({
   post: vi.fn(),
   signIn: vi.fn(),
-  on: vi.fn(),
-  off: vi.fn(),
+  push: vi.fn(),
+  query: {} as Record<string, string>,
 }));
 
 vi.mock("axios", () => ({ default: { post } }));
 vi.mock("next-auth/react", () => ({ signIn }));
-vi.mock("next/router", () => ({
-  useRouter: () => ({ events: { on, off } }),
-}));
+vi.mock("next/router", () => ({ useRouter: () => ({ push, query }) }));
+vi.mock("next/head", () => ({ default: () => null }));
 
 const CREDENTIALS = { email: "viewer@example.com", password: "secret" };
+
+const button = (name: string) => screen.getByRole("button", { name });
+const press = (name: string) => userEvent.click(button(name));
 
 const fillCredentials = async () => {
   await userEvent.type(screen.getByLabelText("Email"), CREDENTIALS.email);
   await userEvent.type(screen.getByLabelText("Password"), CREDENTIALS.password);
 };
 
-const switchToRegister = () =>
-  userEvent.click(screen.getByText("Create an account"));
+const fillRegistration = async () => {
+  await press("Create an account");
+  await userEvent.type(screen.getByLabelText("Name"), "Ada");
+  await fillCredentials();
+};
+
+const isTorn = (container: HTMLElement) =>
+  container.querySelector("[data-torn]")?.getAttribute("data-torn");
 
 describe("Auth page", () => {
   beforeEach(() => {
-    for (const mock of [post, signIn, on, off]) mock.mockReset();
-    signIn.mockResolvedValue(undefined);
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const mock of [post, signIn, push]) mock.mockReset();
+    signIn.mockResolvedValue({ ok: true });
+    delete query.error;
+    // Skips the exit animation; the test about it turns motion back on.
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
   });
 
-  describe("variants", () => {
-    it("starts on the sign-in form", () => {
+  describe("the ticket", () => {
+    it("switches between signing in and creating an account", async () => {
       render(<Auth />);
-
       expect(
-        screen.getByRole("heading", { name: "Sign In" }),
+        screen.getByRole("heading", { name: "Sign in" }),
       ).toBeInTheDocument();
-      expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Login" })).toBeInTheDocument();
-      expect(screen.getByText("First time using Netflix?")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+
+      await press("Create an account");
+      expect(
+        screen.getByRole("heading", { name: "Create account" }),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Name")).toBeInTheDocument();
+
+      await press("Sign in");
+      expect(
+        screen.getByRole("heading", { name: "Sign in" }),
+      ).toBeInTheDocument();
     });
 
-    it("switches to the register form and back", async () => {
+    it("prints the holder on the stub as they type", async () => {
       render(<Auth />);
+      expect(screen.getByText("Your name here")).toBeInTheDocument();
 
-      await switchToRegister();
-      expect(
-        screen.getByRole("heading", { name: "Register" }),
-      ).toBeInTheDocument();
-      expect(screen.getByLabelText("Username")).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Sign up" }),
-      ).toBeInTheDocument();
-      expect(screen.getByText("Already have an account?")).toBeInTheDocument();
+      await fillCredentials();
+      expect(screen.getByText(CREDENTIALS.email)).toBeInTheDocument();
 
-      await userEvent.click(screen.getByText("Login", { selector: "span" }));
-      expect(
-        screen.getByRole("heading", { name: "Sign In" }),
-      ).toBeInTheDocument();
+      await press("Create an account");
+      await userEvent.type(screen.getByLabelText("Name"), "Ada");
+      expect(screen.getByText("Ada")).toBeInTheDocument();
     });
   });
 
   describe("signing in", () => {
-    it("submits the typed credentials and keeps the overlay up", async () => {
-      render(<Auth />);
+    it("checks the credentials, tears the ticket and moves on", async () => {
+      const { container } = render(<Auth />);
       await fillCredentials();
+      expect(isTorn(container)).toBe("false");
 
-      await userEvent.click(screen.getByRole("button", { name: "Login" }));
+      await press("Sign in");
 
-      expect(signIn).toHaveBeenCalledWith("credentials", {
+      expect(signIn).toHaveBeenCalledExactlyOnceWith("credentials", {
         ...CREDENTIALS,
-        callbackUrl: "/profiles",
+        redirect: false,
       });
-      expect(screen.getByRole("status")).toBeInTheDocument();
-      expect(screen.getAllByText(/Signing in/)).not.toHaveLength(0);
-      expect(
-        screen.getByRole("button", { name: "Signing in..." }),
-      ).toBeInTheDocument();
+      expect(isTorn(container)).toBe("true");
+      expect(push).toHaveBeenCalledExactlyOnceWith("/profiles");
     });
 
-    it("clears the overlay when sign-in fails", async () => {
-      signIn.mockRejectedValueOnce(new Error("bad credentials"));
+    it("waits for the curtain before it navigates", async () => {
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const { container } = render(<Auth />);
+      await fillCredentials();
+
+      await press("Sign in");
+      expect(isTorn(container)).toBe("true");
+      expect(push).not.toHaveBeenCalled();
+
+      await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/profiles"), {
+        timeout: 5000,
+      });
+    });
+
+    it("locks the ticket while it is being checked", async () => {
+      let answer = (_: unknown) => {};
+      signIn.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
       render(<Auth />);
       await fillCredentials();
 
-      await withSwallowedRejection(() =>
-        userEvent.click(screen.getByRole("button", { name: "Login" })),
-      );
+      await press("Sign in");
 
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Login" })).toBeEnabled();
+      expect(button("Checking your ticket…")).toBeDisabled();
+      expect(button("Use a guest pass")).toBeDisabled();
+      expect(button("Continue with Google")).toBeDisabled();
+      await act(async () => answer({ ok: true }));
+    });
+
+    it("voids the ticket when the credentials are refused", async () => {
+      signIn.mockResolvedValueOnce({ error: "CredentialsSignin" });
+      const { container } = render(<Auth />);
+      await fillCredentials();
+
+      await press("Sign in");
+
+      expect(screen.getByRole("alert")).toHaveTextContent("don't match");
+      expect(screen.getByText("Void")).toBeInTheDocument();
+      expect(isTorn(container)).toBe("false");
+      expect(push).not.toHaveBeenCalled();
+      expect(button("Sign in")).toBeEnabled();
+    });
+
+    it("tells a lost connection apart from a wrong password", async () => {
+      signIn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      render(<Auth />);
+      await fillCredentials();
+
+      await press("Sign in");
+
+      expect(screen.getByRole("alert")).toHaveTextContent("connection");
+    });
+
+    it("clears the message on the next try and when switching", async () => {
+      signIn.mockResolvedValue({ error: "CredentialsSignin" });
+      render(<Auth />);
+      await fillCredentials();
+      await press("Sign in");
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+
+      await press("Create an account");
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByText("Void")).not.toBeInTheDocument();
     });
   });
 
@@ -103,11 +163,9 @@ describe("Auth page", () => {
     it("creates the account, then signs the new user in", async () => {
       post.mockResolvedValueOnce({ data: {} });
       render(<Auth />);
-      await switchToRegister();
-      await userEvent.type(screen.getByLabelText("Username"), "Ada");
-      await fillCredentials();
+      await fillRegistration();
 
-      await userEvent.click(screen.getByRole("button", { name: "Sign up" }));
+      await press("Create account");
 
       expect(post).toHaveBeenCalledWith("/api/register", {
         ...CREDENTIALS,
@@ -115,131 +173,84 @@ describe("Auth page", () => {
       });
       expect(signIn).toHaveBeenCalledWith("credentials", {
         ...CREDENTIALS,
-        callbackUrl: "/profiles",
+        redirect: false,
       });
+      expect(push).toHaveBeenCalledWith("/profiles");
     });
 
-    it("shows a register-flavoured overlay while the request is in flight", async () => {
-      post.mockReturnValueOnce(new Promise(() => {}));
+    it("points to signing in when the email is taken", async () => {
+      post.mockRejectedValueOnce({ response: { status: 422 } });
       render(<Auth />);
-      await switchToRegister();
+      await fillRegistration();
 
-      await userEvent.click(screen.getByRole("button", { name: "Sign up" }));
+      await press("Create account");
 
-      expect(await screen.findByText("Processing…")).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Creating account..." }),
-      ).toBeInTheDocument();
-    });
-
-    it("clears the overlay when registration fails", async () => {
-      post.mockRejectedValueOnce(new Error("email taken"));
-      render(<Auth />);
-      await switchToRegister();
-
-      await withSwallowedRejection(() =>
-        userEvent.click(screen.getByRole("button", { name: "Sign up" })),
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "already has an account",
       );
-
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
       expect(signIn).not.toHaveBeenCalled();
     });
   });
 
-  describe("guest access", () => {
-    it("signs in with the credentials the guest endpoint hands back", async () => {
-      post.mockResolvedValueOnce({
-        data: { email: "guest@example.com", password: "temp-pass" },
-      });
+  describe("guest pass", () => {
+    it("signs in with the credentials the endpoint hands back", async () => {
+      const guest = { email: "guest@example.com", password: "temp-pass" };
+      post.mockResolvedValueOnce({ data: guest });
       render(<Auth />);
 
-      await userEvent.click(
-        screen.getByRole("button", { name: "Continue as Guest" }),
-      );
+      await press("Use a guest pass");
 
       expect(post).toHaveBeenCalledWith("/api/guest");
       expect(signIn).toHaveBeenCalledWith("credentials", {
-        email: "guest@example.com",
-        password: "temp-pass",
-        callbackUrl: "/profiles",
+        ...guest,
+        redirect: false,
       });
+      expect(push).toHaveBeenCalledWith("/profiles");
     });
 
-    it("shows its own button label while the guest request is in flight", async () => {
+    it("says it is working on it", async () => {
       post.mockReturnValueOnce(new Promise(() => {}));
       render(<Auth />);
 
-      await userEvent.click(
-        screen.getByRole("button", { name: "Continue as Guest" }),
-      );
+      await press("Use a guest pass");
 
-      expect(
-        await screen.findByRole("button", { name: "Continuing as Guest..." }),
-      ).toBeInTheDocument();
+      expect(button("Getting your pass…")).toBeDisabled();
     });
 
-    it("recovers when the guest endpoint fails", async () => {
-      const error = new Error("guest unavailable");
-      post.mockRejectedValueOnce(error);
+    it("recovers when there are no passes", async () => {
+      post.mockRejectedValueOnce(new Error("500"));
       render(<Auth />);
 
-      await userEvent.click(
-        screen.getByRole("button", { name: "Continue as Guest" }),
-      );
+      await press("Use a guest pass");
 
-      expect(console.error).toHaveBeenCalledWith(error);
-      expect(signIn).not.toHaveBeenCalled();
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Continue as Guest" }),
-      ).toBeEnabled();
+      expect(screen.getByRole("alert")).toHaveTextContent("Guest passes");
+      expect(button("Use a guest pass")).toBeEnabled();
     });
   });
 
-  describe("OAuth", () => {
+  describe("Google and GitHub", () => {
     it.each([
-      ["google-login", "google"],
-      ["github-login", "github"],
-    ])("starts the %s flow", async (id, provider) => {
-      const { container } = render(<Auth />);
+      ["Continue with Google", "google"],
+      ["Continue with GitHub", "github"],
+    ])("%s starts that flow", async (name, provider) => {
+      render(<Auth />);
 
-      await userEvent.click(container.querySelector("#" + id) as Element);
+      await press(name);
 
       expect(signIn).toHaveBeenCalledWith(provider, {
         callbackUrl: "/profiles",
       });
     });
-  });
 
-  describe("route changes", () => {
-    it("clears a stale overlay once navigation settles", async () => {
+    it.each([
+      ["OAuthAccountNotLinked", "the way you did before"],
+      ["Callback", "didn't go through"],
+    ])("explains coming back with %s", (error, text) => {
+      query.error = error;
+
       render(<Auth />);
-      await fillCredentials();
-      await userEvent.click(screen.getByRole("button", { name: "Login" }));
-      expect(screen.getByRole("status")).toBeInTheDocument();
 
-      const handler = on.mock.calls.find(
-        ([event]) => event === "routeChangeComplete",
-      )?.[1] as () => void;
-      act(() => handler());
-
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    });
-
-    it("unsubscribes on unmount", () => {
-      const { unmount } = render(<Auth />);
-
-      expect(on).toHaveBeenCalledTimes(2);
-      unmount();
-
-      expect(off).toHaveBeenCalledWith(
-        "routeChangeComplete",
-        expect.any(Function),
-      );
-      expect(off).toHaveBeenCalledWith(
-        "routeChangeError",
-        expect.any(Function),
-      );
+      expect(screen.getByRole("alert")).toHaveTextContent(text);
     });
   });
 });

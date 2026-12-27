@@ -68,33 +68,36 @@ describe("Input", () => {
 });
 
 describe("NavbarItem", () => {
-  it("renders its label", () => {
-    render(<NavbarItem label="My List" />);
+  it("links to its section and reports the click", async () => {
+    const onSelect = vi.fn();
+    render(<NavbarItem label="My List" href="#my-list" onSelect={onSelect} />);
 
-    expect(screen.getByText("My List")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "My List" });
+    expect(link).toHaveAttribute("href", "#my-list");
+    await userEvent.click(link);
+
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 });
 
 describe("MobileMenu", () => {
+  const links = [
+    { label: "Home", href: "#top" },
+    { label: "Drama", href: "#drama" },
+  ];
+
   it("renders nothing while hidden", () => {
-    const { container } = render(<MobileMenu />);
+    const { container } = render(<MobileMenu links={links} onSelect={vi.fn()} />);
 
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lists every browse destination when visible", () => {
-    render(<MobileMenu visible />);
+  it("lists every destination when visible", () => {
+    render(<MobileMenu visible links={links} onSelect={vi.fn()} />);
 
-    for (const label of [
-      "Home",
-      "Series",
-      "Films",
-      "New & Popular",
-      "My List",
-      "Browse by Languages",
-    ]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
+    expect(
+      screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual(["#top", "#drama"]);
   });
 });
 
@@ -122,5 +125,14 @@ describe("PlayButton", () => {
     await userEvent.click(screen.getByRole("button", { name: /play/i }));
 
     expect(push).toHaveBeenCalledWith("/watch/m1");
+  });
+
+  it("names the title when there is only room for the icon", async () => {
+    push.mockReset();
+    render(<PlayButton movieId="m2" title="Spring" compact />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Play Spring" }));
+
+    expect(push).toHaveBeenCalledWith("/watch/m2");
   });
 });

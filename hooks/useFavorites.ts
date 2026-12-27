@@ -1,8 +1,9 @@
+import type { Movie } from "@prisma/client";
 import useSwr from "swr";
 import fetcher from "../libs/fetcher";
 
-const useMovies = () => {
-  const { data, error, isLoading, mutate } = useSwr("/api/favorites", fetcher, {
+const useFavorites = () => {
+  const { data, error, isLoading, mutate } = useSwr<Movie[]>("/api/favorites", fetcher, {
     revalidateIfStale: false,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -15,4 +16,4 @@ const useMovies = () => {
   };
 };
 
-export default useMovies;
+export default useFavorites;

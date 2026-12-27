@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:ci": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=.vitest.json",
+    "catalog:seed": "node --env-file-if-exists=.env prisma/seed.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

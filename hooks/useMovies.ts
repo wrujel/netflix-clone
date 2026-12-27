@@ -1,23 +1,34 @@
+import type { Movie } from "@prisma/client";
+import { groupBy, map } from "lodash";
+import { useMemo } from "react";
 import useSWR from "swr";
 import fetcher from "../libs/fetcher";
 
+export interface MovieRow {
+  title: string;
+  movies: Movie[];
+}
+
 const useMovies = () => {
-  const { data, error, isLoading } = useSWR("/api/movies", fetcher, {
+  const { data, error, isLoading } = useSWR<Movie[]>("/api/movies", fetcher, {
     revalidateIfStale: false,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
   });
 
-  const actionList = data?.filter((movie: any) => movie.genre === "Action");
-  const scifiList = data?.filter((movie: any) => movie.genre === "Sci-Fi");
-  const otherList = data?.filter(
-    (movie: any) => movie.genre !== "Sci-Fi" && movie.genre !== "Action"
+  // The API returns catalog order, and groupBy keeps it for rows and titles.
+  const rows = useMemo<MovieRow[]>(
+    () =>
+      map(
+        groupBy(data, (movie) => movie.row ?? movie.genre),
+        (movies, title) => ({ title, movies }),
+      ),
+    [data],
   );
 
   return {
-    actionList,
-    scifiList,
-    otherList,
+    movies: data,
+    rows,
     error,
     isLoading,
   };

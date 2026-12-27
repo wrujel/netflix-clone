@@ -14,9 +14,11 @@ const mocks = (method: RequestMethod) =>
 describe("GET /api/current", () => {
   beforeEach(() => serverAuth.mockReset());
 
-  it("returns the authenticated user", async () => {
+  it("returns the authenticated user without the password hash", async () => {
     const user = { id: "u1", name: "Ada" };
-    serverAuth.mockResolvedValueOnce({ user });
+    serverAuth.mockResolvedValueOnce({
+      user: { ...user, hashedPassword: "$2b$12$secret" },
+    });
     const { req, res } = mocks("GET");
 
     await handler(req, res);

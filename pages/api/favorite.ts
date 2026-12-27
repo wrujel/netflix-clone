@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { without } from "lodash";
 
 import prismadb from "../../libs/prismadb";
+import publicUser from "../../libs/publicUser";
 import serverAuth from "../../libs/serverAuth";
 
 export default async function handler(
@@ -35,7 +36,7 @@ export default async function handler(
         },
       });
 
-      return res.status(200).json(currentUser);
+      return res.status(200).json(publicUser(currentUser));
     }
 
     if (req.method === "PATCH") {
@@ -64,7 +65,7 @@ export default async function handler(
         },
       });
 
-      return res.status(200).json(updatedUser);
+      return res.status(200).json(publicUser(updatedUser));
     }
 
     return res.status(405).end();

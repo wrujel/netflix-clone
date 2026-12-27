@@ -1,167 +1,54 @@
+import type { Movie } from "@prisma/client";
 import Image from "next/image";
-import { BsFillPlayFill } from "react-icons/bs";
-import FavoriteButton from "./FavoriteButton";
-import { useRouter } from "next/navigation";
 import useInfoModal from "../hooks/useInfoModal";
-import { BiChevronDown } from "react-icons/bi";
+import FavoriteButton from "./FavoriteButton";
+import PlayButton from "./PlayButton";
 
 interface MovieCardProps {
-  data: Record<string, any>;
+  data: Movie;
 }
 
 const MovieCard: React.FC<MovieCardProps> = ({ data }) => {
-  const router = useRouter();
   const { openModal } = useInfoModal();
 
   return (
-    <div
-      className="group bg-zin-900 col-span relative h-[12vw]"
-      onClick={() => {
-        if (window.innerWidth < 640) {
-          router.push(`/watch/${data?.id}`);
-        }
-      }}
-    >
-      <Image
-        className="
-          cursor-pointer
-          object-cover
-          transition
-          duration-200
-          shadow-xl
-          rounded-md
-          group-hover:opacity-90
-          sm:group-hover:opacity-0
-          delay-100
-          w-full
-          h-[12vw]
-        "
-        src={data.thumbnailUrl}
-        alt="Thumbnail"
-        priority
-        fill
-        sizes="25vw"
-        placeholder="blur"
-        blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mOU+g8AATkBG5//A4sAAAAASUVORK5CYII="
-      />
-      <div
-        className="
-          opacity-0
-          absolute
-          top-0
-          transition
-          duration-200
-          z-10
-          invisible
-          sm:visible
-          delay-100
-          w-full
-          h-[12vw]
-          scale-0
-          group-hover:scale-110
-          group-hover:-translate-y-[6vw]
-          group-hover:opacity-100
-        "
+    <article className="group relative">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => openModal(data.id)}
+        className="block w-full rounded-md text-left"
       >
-        <Image
-          className="
-            cursor-pointer
-            object-cover
-            transition
-            duration-200
-            shadow-xl
-            rounded-t-md
-            w-full
-            h-[12vw]
-          "
-          src={data.thumbnailUrl}
-          alt="Thumbnail"
-          priority
-          fill
-          sizes="25vw"
-        />
-        <div
-          className="
-            z-10
-            bg-zinc-800
-            p-2
-            lg:p-4
-            absolute
-            top-[11.8vw]
-            w-full
-            transition
-            shadow-md
-            rounded-b-md
-            duration-200
-            flex
-            flex-col
-            justify-between
-            items-start
-            gap-4
-          "
-        >
-          <div className="flex flex-row items-center gap-3">
-            <div
-              onClick={() => router.push(`/watch/${data?.id}`)}
-              className="
-                cursor-pointer
-                w-6
-                h-6
-                lg:w-10
-                lg:h-10
-                bg-white
-                rounded-full
-                flex
-                justify-center
-                items-center
-                transition
-                hover:bg-neutral-300
-              "
-            >
-              <BsFillPlayFill size={30} />
-            </div>
-            <FavoriteButton movieId={data.id} />
-            <div
-              onClick={() => openModal(data?.id)}
-              className="
-                cursor-pointer
-                group/item
-                w-6
-                h-6
-                lg:w-10
-                lg:h-10
-                border-white
-                border-2
-                rounded-full
-                flex
-                justify-center
-                items-center
-                transition
-                hover:border-neutral-300
-              "
-            >
-              <BiChevronDown
-                className="text-white group-hover/item:text-neutral-300"
-                size={30}
-              />
-            </div>
-          </div>
-          <p className="text-green-400 font-semibold">
-            New <span className="text-white">2023</span>
-          </p>
-          <div className="flex flex-row">
-            <div className="text-white">
-              <ul className="list-disc list-inside flex flex-row">
-                <li className="text-[8px] list-none lg:text-sm">
-                  {data.genre}
-                </li>
-                <li className="text-[10px] lg:text-sm ml-4">{data.duration}</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+        <span className="relative block aspect-video overflow-hidden rounded-md bg-surface">
+          <Image
+            src={data.thumbnailUrl}
+            alt=""
+            fill
+            sizes="(min-width: 640px) 23vw, 42vw"
+            className="object-cover transition group-hover:brightness-75"
+          />
+          {data.kind === "trailer" && (
+            <span className="absolute left-2 top-2 rounded-sm bg-black/80 px-1.5 py-0.5 text-xs font-medium">
+              Trailer
+            </span>
+          )}
+        </span>
+        <span className="mt-2 block truncate text-sm font-medium">
+          {data.title}
+        </span>
+        <span className="flex gap-3 text-xs text-smoke">
+          {data.year && <span>{data.year}</span>}
+          <span>{data.duration}</span>
+        </span>
+      </button>
+
+      {/* Siblings of the card's button, so pressing one never opens the dialog.
+          Touch screens can't hover; there the dialog holds the same actions. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-video items-end justify-end gap-2 p-2 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 [&>*]:pointer-events-auto [@media(hover:none)]:hidden">
+        <PlayButton movieId={data.id} title={data.title} compact />
+        <FavoriteButton movieId={data.id} />
       </div>
-    </div>
+    </article>
   );
 };
 

@@ -1,99 +1,176 @@
-import { act, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import InfoModal from "../../components/InfoModal";
+import { makeMovie, makeTrailer } from "../helpers/movie";
 
-const { useMovie, useInfoModal, push } = vi.hoisted(() => ({
-  useMovie: vi.fn(),
+const { useMovies, useInfoModal, openModal } = vi.hoisted(() => ({
+  useMovies: vi.fn(),
   useInfoModal: vi.fn(),
-  push: vi.fn(),
+  openModal: vi.fn(),
 }));
 
-vi.mock("../../hooks/useMovie", () => ({ default: useMovie }));
+vi.mock("../../hooks/useMovies", () => ({ default: useMovies }));
 vi.mock("../../hooks/useInfoModal", () => ({ default: useInfoModal }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("../../components/FavoriteButton", () => ({
   default: ({ movieId }: { movieId: string }) => (
-    <button type="button">favorite:{String(movieId)}</button>
+    <button type="button">favorite:{movieId}</button>
   ),
 }));
 
-const movie = {
-  id: "m1",
-  title: "Sintel",
-  description: "A lone warrior searches for her dragon.",
-  duration: "15 minutes",
-  genre: "Sci-Fi",
-  videoUrl: "https://example.test/sintel.mp4",
-  thumbnailUrl: "https://example.test/sintel.jpg",
+const show = (movies: unknown[] | undefined, movieId = "m1") => {
+  useMovies.mockReturnValue({ movies });
+  useInfoModal.mockReturnValue({ movieId, openModal });
+  const onClose = vi.fn();
+  return { onClose, ...render(<InfoModal visible onClose={onClose} />) };
 };
 
+const video = () => document.querySelector("dialog video") as HTMLVideoElement;
+
 describe("InfoModal", () => {
-  beforeEach(() => {
-    useInfoModal.mockReturnValue({ movieId: "m1" });
-    useMovie.mockReturnValue({ data: movie });
-  });
+  beforeEach(() => openModal.mockReset());
 
   it("renders nothing while hidden", () => {
+    useMovies.mockReturnValue({ movies: [] });
+    useInfoModal.mockReturnValue({ openModal });
+
     const { container } = render(<InfoModal onClose={vi.fn()} />);
 
     expect(container).toBeEmptyDOMElement();
-    expect(useMovie).toHaveBeenCalledWith("m1");
   });
 
-  it("shows the selected movie's details", () => {
-    const { container } = render(<InfoModal visible onClose={vi.fn()} />);
+  it("shows a free film with its details, license and source", () => {
+    show([makeMovie({ previewStart: 36 })]);
 
-    expect(screen.getByText(movie.title)).toBeInTheDocument();
-    expect(screen.getByText(movie.duration)).toBeInTheDocument();
-    expect(screen.getByText(movie.genre)).toBeInTheDocument();
-    expect(screen.getByText(movie.description)).toBeInTheDocument();
-    expect(screen.getByText("favorite:m1")).toBeInTheDocument();
-    expect(container.querySelector("video")).toHaveAttribute(
+    const dialog = screen.getByRole("dialog", { name: "Sintel" });
+    expect(dialog).toHaveAttribute("open");
+    expect(within(dialog).getByText("2010")).toBeInTheDocument();
+    expect(within(dialog).getByText("15 min")).toBeInTheDocument();
+    expect(within(dialog).getByText("Fantasy")).toBeInTheDocument();
+    expect(within(dialog).getByText(/searches for her/)).toBeInTheDocument();
+    expect(screen.getByText("Directed by Colin Levy")).toBeInTheDocument();
+    expect(screen.getByText(/under CC BY 3.0/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Visit the film's page" }),
+    ).toHaveAttribute("href", "https://example.test/sintel");
+    expect(video()).toHaveAttribute(
       "src",
-      movie.videoUrl
+      "https://example.test/sintel-720.mp4#t=36",
     );
   });
 
-  it("falls back to an empty movie while the details are loading", () => {
-    useMovie.mockReturnValue({ data: undefined });
+  it("previews the lighter file when there is one", () => {
+    show([makeMovie({ previewUrl: "https://example.test/sintel-480.mp4" })]);
 
-    const { container } = render(<InfoModal visible onClose={vi.fn()} />);
-
-    expect(container.querySelector("video")).not.toHaveAttribute("src");
-    expect(screen.getByText("favorite:undefined")).toBeInTheDocument();
+    expect(video()).toHaveAttribute("src", "https://example.test/sintel-480.mp4");
   });
 
-  it("scales in when it is opened after mounting hidden", () => {
-    const { container, rerender } = render(
-      <InfoModal visible={false} onClose={vi.fn()} />
+  it("starts muted and lets the sound be switched", async () => {
+    show([makeMovie()]);
+    expect(video().muted).toBe(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "Turn sound on" }));
+    expect(video().muted).toBe(false);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Turn sound off" }),
+    );
+    expect(video().muted).toBe(true);
+  });
+
+  it("hands trailers to the YouTube player, with nothing on top of it", () => {
+    show([makeTrailer()], "t1");
+
+    const player = screen.getByTestId("react-player");
+    expect(player).toHaveAttribute("src", "https://www.youtube.com/watch?v=abc");
+    expect(player).toHaveAttribute("controls");
+    expect(screen.queryByRole("button", { name: /sound/ })).toBeNull();
+    expect(screen.getByText("Trailer")).toBeInTheDocument();
+    expect(screen.queryByText(/Free to share/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Open on YouTube" }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves out whatever an older row doesn't have", () => {
+    show([
+      makeMovie({ row: null, year: null, director: null, sourceUrl: null }),
+    ]);
+
+    expect(screen.getByRole("dialog", { name: "Sintel" })).toBeInTheDocument();
+    expect(screen.queryByText(/Directed by/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText("More like this")).toBeNull();
+  });
+
+  it("suggests what follows in the same row, wrapping at the end", async () => {
+    const fantasy = ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) =>
+      makeMovie({ id, title: `Film ${id}` }),
+    );
+    show(
+      [...fantasy, makeMovie({ id: "x", title: "Other", row: "Drama" })],
+      "f",
     );
 
-    expect(container).toBeEmptyDOMElement();
+    const related = screen.getByRole("region", { name: "More like this" });
+    expect(
+      within(related)
+        .getAllByText(/^Film/)
+        .map((node) => node.textContent),
+    ).toEqual(["Film g", "Film h", "Film a", "Film b", "Film c", "Film d"]);
 
-    rerender(<InfoModal visible onClose={vi.fn()} />);
-
-    expect(container.querySelector(".scale-100")).toBeInTheDocument();
-    expect(container.querySelector(".scale-0")).not.toBeInTheDocument();
+    await userEvent.click(within(related).getByText("Film g"));
+    expect(openModal).toHaveBeenCalledWith("g");
   });
 
-  it("collapses first and calls onClose once the transition has run", async () => {
-    vi.useFakeTimers();
-    try {
-      const onClose = vi.fn();
-      const { container } = render(<InfoModal visible onClose={onClose} />);
+  it("waits for the catalogue when it has not loaded yet", () => {
+    show(undefined);
 
-      const closeButton = container.querySelector(".cursor-pointer") as Element;
-      act(() => closeButton.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const dialog = screen.getByRole("dialog", { name: "Loading title" });
+    expect(dialog.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+  });
 
-      expect(container.querySelector(".scale-0")).toBeInTheDocument();
-      expect(onClose).not.toHaveBeenCalled();
+  it("closes from its button", async () => {
+    const { onClose } = show([makeMovie()]);
 
-      act(() => void vi.advanceTimersByTime(300));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
 
-      expect(onClose).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(onClose).toHaveBeenCalled();
+    expect(document.querySelector("dialog")).not.toHaveAttribute("open");
+  });
+
+  it("closes on the backdrop but not on its content", async () => {
+    const { onClose } = show([makeMovie()]);
+
+    await userEvent.click(screen.getByText(/searches for her/));
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("dialog"));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("closes when the browser closes the dialog, as Esc does", () => {
+    const { onClose } = show([makeMovie()]);
+
+    fireEvent(screen.getByRole("dialog"), new Event("close"));
+
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("opens only once under Strict Mode", () => {
+    useMovies.mockReturnValue({ movies: [makeMovie()] });
+    useInfoModal.mockReturnValue({ movieId: "m1", openModal });
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+
+    render(
+      <StrictMode>
+        <InfoModal visible onClose={vi.fn()} />
+      </StrictMode>,
+    );
+
+    expect(showModal).toHaveBeenCalledOnce();
   });
 });
