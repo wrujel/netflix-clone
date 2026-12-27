@@ -2,16 +2,18 @@
 import type { AuthOptions } from "next-auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { NextAuth, PrismaAdapter, compare, findUnique } = vi.hoisted(() => ({
+const { NextAuth, PrismaAdapter, compare, findUnique, githubEmail } = vi.hoisted(() => ({
   NextAuth: vi.fn(() => "next-auth-handler"),
   PrismaAdapter: vi.fn(() => ({ name: "prisma-adapter" })),
   compare: vi.fn(),
   findUnique: vi.fn(),
+  githubEmail: vi.fn(),
 }));
 
 vi.mock("next-auth/next", () => ({ default: NextAuth }));
 vi.mock("@next-auth/prisma-adapter", () => ({ PrismaAdapter }));
 vi.mock("bcrypt", () => ({ compare }));
+vi.mock("../../libs/githubEmail", () => ({ default: githubEmail }));
 vi.mock("../../libs/prismadb", () => ({
   default: { user: { findUnique } },
 }));
@@ -90,6 +92,7 @@ describe("NextAuth configuration", () => {
     expect(github.options).toMatchObject({
       clientId: "gh-id",
       clientSecret: "gh-secret",
+      allowDangerousEmailAccountLinking: true,
     });
     expect(google.options).toMatchObject({
       clientId: "goog-id",
@@ -104,6 +107,26 @@ describe("NextAuth configuration", () => {
 
     expect(github.options).toMatchObject({ clientId: "", clientSecret: "" });
     expect(google.options).toMatchObject({ clientId: "", clientSecret: "" });
+  });
+
+  it("reads the GitHub profile with its confirmed email, not the public one", async () => {
+    githubEmail.mockResolvedValueOnce("main@example.com");
+    const userinfo = vi.fn().mockResolvedValue({
+      id: 7,
+      login: "ada",
+      email: "public@example.com",
+    });
+
+    const { providers } = await loadAuthOptions();
+    const { request } = (providers[0].options as any).userinfo;
+    const profile = await request({
+      client: { userinfo },
+      tokens: { access_token: "gh-token" },
+    });
+
+    expect(userinfo).toHaveBeenCalledWith("gh-token");
+    expect(githubEmail).toHaveBeenCalledWith("gh-token");
+    expect(profile).toEqual({ id: 7, login: "ada", email: "main@example.com" });
   });
 
   describe("credentials authorize()", () => {
