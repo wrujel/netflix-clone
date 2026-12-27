@@ -39,8 +39,14 @@ describe("Navbar", () => {
     useSearch.setState({ query: "" });
   });
 
-  it("links to every row on the page", () => {
+  it("links to every row on the page", async () => {
     render(<Navbar />);
+    for (const name of ["Home", "My List"])
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sci-Fi" })).toBeNull();
+
+    await userEvent.click(browse());
+    const menu = within(screen.getByRole("list"));
 
     expect(screen.getByAltText("Logo")).toBeInTheDocument();
     for (const [name, href] of [
@@ -49,7 +55,29 @@ describe("Navbar", () => {
       ["Sci-Fi", "#sci-fi"],
       ["Blockbuster Worlds", "#blockbuster-worlds"],
     ])
-      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+      expect(menu.getByRole("link", { name })).toHaveAttribute("href", href);
+
+    // The bar shows these two itself once it is wide enough.
+    for (const item of menu.getAllByRole("listitem"))
+      expect(item.classList.contains("lg:hidden")).toBe(
+        ["Home", "My List"].includes(item.textContent!),
+      );
+  });
+
+  it("closes an open menu when something else on the page is pressed", async () => {
+    render(
+      <>
+        <Navbar />
+        <p>Elsewhere</p>
+      </>,
+    );
+
+    await userEvent.click(browse());
+    await userEvent.click(screen.getByAltText("Logo").closest("nav")!);
+    expect(screen.getByRole("list")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText("Elsewhere"));
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
   it("gains a background once scrolled, or while searching", () => {

@@ -6,7 +6,7 @@ import Avatar from "../../components/Avatar";
 import Input from "../../components/Input";
 import Loading from "../../components/Loading";
 import Logo from "../../components/Logo";
-import MobileMenu from "../../components/MobileMenu";
+import BrowseMenu from "../../components/BrowseMenu";
 import NavbarItem from "../../components/NavbarItem";
 import PlayButton from "../../components/PlayButton";
 
@@ -80,20 +80,22 @@ describe("NavbarItem", () => {
   });
 });
 
-describe("MobileMenu", () => {
+describe("BrowseMenu", () => {
   const links = [
     { label: "Home", href: "#top" },
     { label: "Drama", href: "#drama" },
   ];
 
   it("renders nothing while hidden", () => {
-    const { container } = render(<MobileMenu links={links} onSelect={vi.fn()} />);
+    const { container } = render(
+      <BrowseMenu visible={false} links={links} onSelect={vi.fn()} />,
+    );
 
     expect(container).toBeEmptyDOMElement();
   });
 
   it("lists every destination when visible", () => {
-    render(<MobileMenu visible links={links} onSelect={vi.fn()} />);
+    render(<BrowseMenu visible links={links} onSelect={vi.fn()} />);
 
     expect(
       screen.getAllByRole("link").map((link) => link.getAttribute("href")),

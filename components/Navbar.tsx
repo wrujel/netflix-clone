@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AiOutlineClose } from "react-icons/ai";
 import { BsChevronDown, BsSearch } from "react-icons/bs";
 import useMovies from "../hooks/useMovies";
@@ -6,8 +6,8 @@ import useSearch from "../hooks/useSearch";
 import rowId from "../libs/rowId";
 import AccountMenu from "./AccountMenu";
 import Avatar from "./Avatar";
+import BrowseMenu, { type NavLink } from "./BrowseMenu";
 import Logo from "./Logo";
-import MobileMenu from "./MobileMenu";
 import NavbarItem from "./NavbarItem";
 
 const TOP_OFFSET = 66;
@@ -18,6 +18,7 @@ const Navbar = () => {
   const [openMenu, setOpenMenu] = useState<"browse" | "account" | null>(null);
   const [searching, setSearching] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY >= TOP_OFFSET);
@@ -27,9 +28,21 @@ const Navbar = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const links = [
-    { label: "Home", href: "#top" },
-    { label: "My List", href: "#my-list" },
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const closeFromOutside = (event: PointerEvent) => {
+      if (!nav.current!.contains(event.target as Node)) setOpenMenu(null);
+    };
+
+    document.addEventListener("pointerdown", closeFromOutside);
+
+    return () => document.removeEventListener("pointerdown", closeFromOutside);
+  }, [openMenu]);
+
+  const links: NavLink[] = [
+    { label: "Home", href: "#top", inBar: true },
+    { label: "My List", href: "#my-list", inBar: true },
     ...rows.map(({ title }) => ({ label: title, href: `#${rowId(title)}` })),
   ];
 
@@ -59,6 +72,7 @@ const Navbar = () => {
       }`}
     >
       <nav
+        ref={nav}
         aria-label="Main"
         className="flex h-16 items-center gap-5 px-gutter lg:gap-8"
         onKeyDown={(event) => {
@@ -74,24 +88,31 @@ const Navbar = () => {
         </a>
 
         <div className="hidden items-center gap-6 lg:flex">
-          {links.map((link) => (
-            <NavbarItem key={link.href} {...link} onSelect={followLink} />
-          ))}
+          {links
+            .filter(({ inBar }) => inBar)
+            .map(({ label, href }) => (
+              <NavbarItem
+                key={href}
+                label={label}
+                href={href}
+                onSelect={followLink}
+              />
+            ))}
         </div>
 
-        <div className={`relative lg:hidden ${besideSearch}`}>
+        <div className={`sm:relative ${besideSearch}`}>
           <button
             type="button"
             aria-expanded={openMenu === "browse"}
             onClick={() => toggleMenu("browse")}
-            className="flex items-center gap-2 rounded-sm text-sm"
+            className="flex items-center gap-2 rounded-sm text-sm text-neutral-200 transition hover:text-white"
           >
             Browse
             <BsChevronDown
               className={`transition ${openMenu === "browse" ? "rotate-180" : ""}`}
             />
           </button>
-          <MobileMenu
+          <BrowseMenu
             visible={openMenu === "browse"}
             links={links}
             onSelect={followLink}
