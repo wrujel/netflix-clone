@@ -41,7 +41,7 @@
 </div>
 
 <div align='center'>
-  An app inspired by Netflix, built with Next.js 13, TypeScript, Tailwind CSS, NextAuth, Prisma and MongoDB. Sign in with GitHub, Google or a guest account, browse films grouped by genre beneath a random billboard hero, play any title, and keep a list of favorites.
+  An app inspired by Netflix, built with Next.js 16, TypeScript, Tailwind CSS, NextAuth, Prisma and MongoDB. Sign in on a cinema ticket with a guest pass, Google, GitHub or email, then browse trailers, films and shorts in rows by genre beneath a random billboard. Preview any title in a dialog, search by name, watch in a full-page player and keep a list of favorites.
 
   [Demo][demo-link] · [Report issue](/issues) · [Suggest something](/issues)
 </div>
@@ -56,6 +56,7 @@
   - [Installation](#installation)
   - [Running locally](#running-locally)
   - [Build](#build)
+  - [Loading the catalog](#loading-the-catalog)
 - [Environment Variables](#environment-variables)
 - [Project Structure](#project-structure)
 - [Demo](#demo)
@@ -66,30 +67,34 @@
 ## Features
 
 - [x] Authentication with Next-Auth (JWT strategy)
-- [x] GitHub and Google OAuth login
-- [x] Credentials-based email/password login and registration
-- [x] Guest account access for quick demo
-- [x] Show list of movies grouped by genre (Action, Sci-Fi, Other)
-- [x] Add and remove movies from favorites
-- [x] Movie info modal with details
-- [x] Play movies with React Player
-- [x] Random billboard movie on homepage
-- [x] User profiles page
+- [x] Cinema-ticket sign-in: the stub prints your name and a seat as you type, a refused sign-in is stamped "Void", and the ticket tears as the curtain opens
+- [x] Guest pass for one-click access
+- [x] Google and GitHub OAuth login
+- [x] Email and password login and registration
+- [x] Catalog of trailers, films and shorts in rows by genre, from Action and Horror to Anime and Documentary
+- [x] Random billboard film on the home page, with a pause button
+- [x] Title dialog with a muted preview, details and more titles from the same row
+- [x] Search by title that ignores capitals and accents
+- [x] Full-page player (React Player) that starts with sound whenever the browser allows it
+- [x] Add and remove titles from My List
+- [x] "Who's watching?" profile page
+- [x] Catalog script that checks every link before it writes to the database
+- [x] Browse menu that jumps to any row
 - [x] Responsive design with Tailwind CSS
 - [x] Dynamic navbar with scroll effect
-- [x] Mobile menu navigation
-- [x] Loading overlay animations
+- [x] Loading placeholders, and animations that respect `prefers-reduced-motion`
 - [x] Database with Prisma and MongoDB
 - [x] State management with Zustand
 - [x] SWR for data fetching and caching
+- [x] Unit tests with Vitest and Testing Library
 - [x] Deployed on Vercel
 
 ## Tech Stack
 
-- [Next.js 13](https://nextjs.org/)
+- [Next.js 16](https://nextjs.org/)
 - [TypeScript](https://www.typescriptlang.org/)
 - [Tailwind CSS](https://tailwindcss.com/)
-- [React 18](https://react.dev/)
+- [React 19](https://react.dev/)
 - [Next-Auth](https://next-auth.js.org/)
 - [Prisma](https://www.prisma.io/)
 - [MongoDB](https://www.mongodb.com/)
@@ -106,24 +111,24 @@
 
 ### Prerequisites
 
-- Node.js 18+
-- npm or yarn
+- Node.js 24
+- pnpm 11
 - A MongoDB Atlas account (for database)
 - GitHub OAuth credentials (for GitHub login)
-- Google OAuth credentials (for Google login)
+- Google OAuth credentials (for Google login), with `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI
 
 ### Installation
 
 ```bash
 git clone https://github.com/wrujel/netflix-clone.git
 cd netflix-clone
-npm install
+pnpm install
 ```
 
 ### Running locally
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
@@ -131,8 +136,31 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 ### Build
 
 ```bash
-npm run build
+pnpm build
 ```
+
+| Command              | Action                                         |
+| :------------------- | :--------------------------------------------- |
+| `pnpm dev`           | Starts the dev server at `localhost:3000`      |
+| `pnpm build`         | Generates the Prisma client and builds the app |
+| `pnpm start`         | Serves the production build                    |
+| `pnpm lint`          | Lints the project with ESLint                  |
+| `pnpm typecheck`     | Checks the types                               |
+| `pnpm test`          | Runs the unit tests                            |
+| `pnpm test:coverage` | Runs the unit tests with a coverage report     |
+| `pnpm catalog:seed`  | Checks the movie catalog (see below)           |
+
+### Loading the catalog
+
+The home page shows the movies in the database. The catalog lives in `prisma/catalog.json`, and this script brings the database in `DATABASE_URL` in line with it:
+
+```bash
+pnpm catalog:seed              # check every link and list what would change
+pnpm catalog:seed --offline    # the same, without checking the links
+pnpm catalog:seed --write      # back up the current movies, then apply the changes
+```
+
+Without `--write` nothing is saved. Movies the catalog doesn't know about are listed and left alone.
 
 ## Environment Variables
 
@@ -154,14 +182,20 @@ To run this project, you will need to add the following environment variables to
 ```
 /
 ├── components/
+│   ├── auth/
+│   │   ├── Curtain.tsx
+│   │   └── Ticket.tsx
 │   ├── AccountMenu.tsx
 │   ├── Billboard.tsx
+│   ├── BrowseMenu.tsx
 │   ├── FavoriteButton.tsx
+│   ├── FullPlayer.tsx
 │   ├── InfoModal.tsx
 │   ├── Loading.tsx
 │   ├── MovieCard.tsx
 │   ├── MovieList.tsx
 │   ├── Navbar.tsx
+│   ├── SearchResults.tsx
 │   └── ...
 ├── hooks/
 │   ├── useBillboard.ts
@@ -169,11 +203,14 @@ To run this project, you will need to add the following environment variables to
 │   ├── useFavorites.ts
 │   ├── useInfoModal.ts
 │   ├── useMovie.ts
-│   └── useMovies.ts
+│   ├── useMovies.ts
+│   └── useSearch.ts
 ├── libs/
 │   ├── fetcher.ts
+│   ├── githubEmail.ts
 │   ├── prismadb.ts
-│   └── serverAuth.ts
+│   ├── serverAuth.ts
+│   └── ...
 ├── pages/
 │   ├── api/
 │   │   ├── auth/
@@ -194,15 +231,20 @@ To run this project, you will need to add the following environment variables to
 │   ├── index.tsx
 │   └── profiles.tsx
 ├── prisma/
-│   └── schema.prisma
+│   ├── catalog.json
+│   ├── schema.prisma
+│   └── seed.mjs
 ├── public/
 │   └── images/
 ├── styles/
 │   └── globals.css
+├── tests/
+├── next.config.js
 ├── package.json
-├── tailwind.config.js
+├── pnpm-lock.yaml
+├── postcss.config.js
 ├── tsconfig.json
-└── next.config.js
+└── vitest.config.mts
 ```
 
 ## Demo
