@@ -9,23 +9,41 @@ import Logo from "../../components/Logo";
 import BrowseMenu from "../../components/BrowseMenu";
 import NavbarItem from "../../components/NavbarItem";
 import PlayButton from "../../components/PlayButton";
+import { AVATARS } from "../../libs/profiles";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 describe("Avatar", () => {
-  it("renders the default profile picture", () => {
-    render(<Avatar />);
+  const picture = () => screen.getByRole("img", { name: "Avatar" });
 
-    const image = screen.getByAltText("Avatar");
-    expect(image).toBeInTheDocument();
-    expect(image).toHaveAttribute("data-priority", "true");
+  it("draws a different face for every name", () => {
+    const faces = Object.keys(AVATARS).map((name) => {
+      const { unmount } = render(<Avatar name={name} />);
+      const face = picture().innerHTML;
+      unmount();
+      return face;
+    });
+
+    expect(new Set(faces).size).toBe(8);
+  });
+
+  it("is the blue one without a name, or with one it doesn't know", () => {
+    const { unmount } = render(<Avatar name="blue" />);
+    const blue = picture().outerHTML;
+    unmount();
+
+    for (const name of [undefined, "toString"]) {
+      const { unmount } = render(<Avatar name={name} />);
+      expect(picture().outerHTML).toBe(blue);
+      unmount();
+    }
   });
 
   it("forwards a className", () => {
     render(<Avatar className="w-8 rounded-md" />);
 
-    expect(screen.getByAltText("Avatar")).toHaveClass("w-8", "rounded-md");
+    expect(picture()).toHaveClass("w-8", "rounded-md");
   });
 });
 

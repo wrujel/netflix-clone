@@ -27,7 +27,9 @@ describe("GET /api/favorites", () => {
 
   it("returns the movies the user has favourited", async () => {
     const favourites = [{ id: "m1" }, { id: "m2" }];
-    serverAuth.mockResolvedValueOnce({ user: { favoriteIds: ["m1", "m2"] } });
+    serverAuth.mockResolvedValueOnce({
+      profile: { favoriteIds: ["m1", "m2"] },
+    });
     findMany.mockResolvedValueOnce(favourites);
     const { req, res } = mocks("GET");
 
@@ -38,17 +40,6 @@ describe("GET /api/favorites", () => {
     });
     expect(res._getStatusCode()).toBe(200);
     expect(res._getJSONData()).toEqual(favourites);
-  });
-
-  it("queries with an undefined id list when there is no user on the result", async () => {
-    serverAuth.mockResolvedValueOnce({ user: undefined });
-    findMany.mockResolvedValueOnce([]);
-    const { req, res } = mocks("GET");
-
-    await handler(req, res);
-
-    expect(findMany).toHaveBeenCalledWith({ where: { id: { in: undefined } } });
-    expect(res._getStatusCode()).toBe(200);
   });
 
   it("rejects anything other than GET", async () => {

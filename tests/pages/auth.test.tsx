@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Auth from "../../pages/auth";
+import { viewer } from "../helpers/viewer";
 
 const { post, signIn, push, query } = vi.hoisted(() => ({
   post: vi.fn(),
@@ -15,6 +16,10 @@ vi.mock("axios", () => ({ default: { post } }));
 vi.mock("next-auth/react", () => ({ signIn }));
 vi.mock("next/router", () => ({ useRouter: () => ({ push, query }) }));
 vi.mock("next/head", () => ({ default: () => null }));
+// The screen behind the curtain shows the signed-in visitor.
+vi.mock("../../hooks/useCurrentUser", () => ({
+  default: () => ({ data: viewer() }),
+}));
 
 const CREDENTIALS = { email: "viewer@example.com", password: "secret" };
 
@@ -232,13 +237,13 @@ describe("Auth page", () => {
     it.each([
       ["Continue with Google", "google"],
       ["Continue with GitHub", "github"],
-    ])("%s starts that flow", async (name, provider) => {
+    ])("%s comes back to the curtain", async (name, provider) => {
       render(<Auth />);
 
       await press(name);
 
       expect(signIn).toHaveBeenCalledWith(provider, {
-        callbackUrl: "/profiles",
+        callbackUrl: "/enter",
       });
     });
 

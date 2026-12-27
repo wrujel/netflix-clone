@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 
 import prismadb from "./prismadb";
+import { pickProfile, PROFILE_COOKIE } from "./profiles";
 import { authOptions } from "../pages/api/auth/[...nextauth]";
 
 const serverAuth = async (req: NextApiRequest, res: NextApiResponse) => {
@@ -21,7 +22,9 @@ const serverAuth = async (req: NextApiRequest, res: NextApiResponse) => {
     throw new Error("Not authenticated");
   }
 
-  return { user };
+  // The id only picks among this account's own profiles, so a made-up cookie
+  // can't reach anybody else's.
+  return { user, profile: pickProfile(user, req.cookies[PROFILE_COOKIE]) };
 };
 
 export default serverAuth;

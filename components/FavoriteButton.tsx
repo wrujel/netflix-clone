@@ -1,7 +1,7 @@
 import axios from "axios";
-import React, { useCallback, useMemo } from "react";
 import useCurrentUser from "../hooks/useCurrentUser";
 import useFavorites from "../hooks/useFavorites";
+import type { Viewer } from "../libs/profiles";
 import { AiOutlineCheck, AiOutlinePlus } from "react-icons/ai";
 
 interface FavoriteButtonProps {
@@ -11,31 +11,18 @@ interface FavoriteButtonProps {
 const FavoriteButton: React.FC<FavoriteButtonProps> = ({ movieId }) => {
   const { mutate: mutateFavorites } = useFavorites();
 
-  const { data: currentUser, mutate } = useCurrentUser();
+  const { data: viewer, mutate } = useCurrentUser();
 
-  const isFavorite = useMemo(() => {
-    const list = currentUser?.favoriteIds || [];
+  const isFavorite = !!viewer?.profile.favoriteIds.includes(movieId);
 
-    return list.includes(movieId);
-  }, [currentUser, movieId]);
+  const toggleFavorites = async () => {
+    const { data } = isFavorite
+      ? await axios.patch<Viewer>("/api/favorite", { movieId })
+      : await axios.post<Viewer>("/api/favorite", { movieId });
 
-  const toggleFavorites = useCallback(async () => {
-    let response;
-
-    if (isFavorite) {
-      response = await axios.patch("/api/favorite", { movieId });
-    } else {
-      response = await axios.post("/api/favorite", { movieId });
-    }
-
-    const updatedFavoriteIds = response?.data?.favoriteIds;
-
-    mutate({
-      ...currentUser,
-      favoriteIds: updatedFavoriteIds,
-    });
+    mutate(data);
     mutateFavorites();
-  }, [movieId, isFavorite, currentUser, mutate, mutateFavorites]);
+  };
 
   const Icon = isFavorite ? AiOutlineCheck : AiOutlinePlus;
 

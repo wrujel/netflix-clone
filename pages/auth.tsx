@@ -1,21 +1,18 @@
 import axios from "axios";
-import Head from "next/head";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { FaGithub } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
 
-import Curtain from "../components/auth/Curtain";
+import Stage from "../components/auth/Stage";
 import Ticket from "../components/auth/Ticket";
 import Input from "../components/Input";
-import Logo from "../components/Logo";
+import { DESTINATION, ENTRANCE_MS } from "../libs/entrance";
 import { prefersReducedMotion } from "../libs/motion";
 
-const DESTINATION = "/profiles";
-
-/** How long the tear and the curtain take; see [data-torn] in globals.css. */
-const EXIT_MS = 1250;
+/** Google and GitHub come back here, so that their visitors walk in too. */
+const PROVIDER_RETURN = { callbackUrl: "/enter" };
 
 const REFUSED = "refused";
 
@@ -80,7 +77,7 @@ const Auth = () => {
     if (result?.error) throw new Error(REFUSED);
 
     setTorn(true);
-    if (!prefersReducedMotion()) await wait(EXIT_MS);
+    if (!prefersReducedMotion()) await wait(ENTRANCE_MS);
     await router.push(DESTINATION);
   };
 
@@ -118,116 +115,102 @@ const Auth = () => {
   };
 
   return (
-    <div
-      data-torn={torn}
-      className="relative isolate flex min-h-svh flex-col overflow-hidden"
-    >
-      <Head>
-        <title>{`${copy.heading} | Netflix`}</title>
-      </Head>
-      <Curtain />
+    <Stage title={copy.heading} isTorn={torn}>
+      <Ticket holder={name || email} isVoid={!!message}>
+        <h1 className="pr-24 text-3xl font-black leading-none tracking-tight text-balance font-stretch-expanded md:text-4xl">
+          {copy.heading}
+        </h1>
 
-      <header className="bg-linear-to-b from-black/90 to-transparent px-gutter pb-10 pt-6">
-        <Logo className="h-7 w-auto md:h-9" />
-      </header>
-
-      <main className="flex flex-1 flex-col items-center justify-center gap-6 px-4 pb-12">
-        <Ticket holder={name || email} isVoid={!!message}>
-          <h1 className="pr-24 text-3xl font-black leading-none tracking-tight text-balance font-stretch-expanded md:text-4xl">
-            {copy.heading}
-          </h1>
-
-          <form onSubmit={submit} className="mt-6 space-y-4">
-            {variant === "register" && (
-              <Input
-                id="name"
-                label="Name"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            )}
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          {variant === "register" && (
             <Input
-              id="email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              id="name"
+              label="Name"
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
             />
-            <Input
-              id="password"
-              label="Password"
-              type="password"
-              autoComplete={
-                variant === "login" ? "current-password" : "new-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+          )}
+          <Input
+            id="email"
+            label="Email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <Input
+            id="password"
+            label="Password"
+            type="password"
+            autoComplete={
+              variant === "login" ? "current-password" : "new-password"
+            }
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
 
-            {message && (
-              <p role="alert" className="font-semibold text-[#7d0008]">
-                {message}
-              </p>
-            )}
+          {message && (
+            <p role="alert" className="font-semibold text-[#7d0008]">
+              {message}
+            </p>
+          )}
 
-            <button
-              type="submit"
-              disabled={pending !== null}
-              className="w-full rounded-md bg-ticket-ink py-3 font-bold text-white transition hover:bg-black disabled:opacity-80"
-            >
-              {pending === "form" ? copy.pending : copy.submit}
-            </button>
-          </form>
+          <button
+            type="submit"
+            disabled={pending !== null}
+            className="w-full rounded-md bg-ticket-ink py-3 font-bold text-white transition hover:bg-black disabled:opacity-80"
+          >
+            {pending === "form" ? copy.pending : copy.submit}
+          </button>
+        </form>
 
-          <p className="mt-4 text-sm">
-            {copy.question}{" "}
-            <button
-              type="button"
-              onClick={switchVariant}
-              disabled={pending !== null}
-              className="font-bold underline underline-offset-4 hover:no-underline"
-            >
-              {copy.toggle}
-            </button>
-          </p>
-        </Ticket>
+        <p className="mt-4 text-sm">
+          {copy.question}{" "}
+          <button
+            type="button"
+            onClick={switchVariant}
+            disabled={pending !== null}
+            className="font-bold underline underline-offset-4 hover:no-underline"
+          >
+            {copy.toggle}
+          </button>
+        </p>
+      </Ticket>
 
-        <div
-          className={`grid w-full max-w-104 gap-2 transition-opacity md:max-w-176 md:grid-cols-3 ${
-            torn ? "opacity-0" : ""
-          }`}
+      <div
+        className={`grid w-full max-w-104 gap-2 transition-opacity md:max-w-176 md:grid-cols-3 ${
+          torn ? "opacity-0" : ""
+        }`}
+      >
+        <button
+          type="button"
+          onClick={enterAsGuest}
+          disabled={pending !== null}
+          className={OPTION}
         >
-          <button
-            type="button"
-            onClick={enterAsGuest}
-            disabled={pending !== null}
-            className={OPTION}
-          >
-            {pending === "guest" ? "Getting your pass…" : "Use a guest pass"}
-          </button>
-          <button
-            type="button"
-            onClick={() => signIn("google", { callbackUrl: DESTINATION })}
-            disabled={pending !== null}
-            className={OPTION}
-          >
-            <FcGoogle size={20} />
-            Continue with Google
-          </button>
-          <button
-            type="button"
-            onClick={() => signIn("github", { callbackUrl: DESTINATION })}
-            disabled={pending !== null}
-            className={OPTION}
-          >
-            <FaGithub size={20} />
-            Continue with GitHub
-          </button>
-        </div>
-      </main>
-    </div>
+          {pending === "guest" ? "Getting your pass…" : "Use a guest pass"}
+        </button>
+        <button
+          type="button"
+          onClick={() => signIn("google", PROVIDER_RETURN)}
+          disabled={pending !== null}
+          className={OPTION}
+        >
+          <FcGoogle size={20} />
+          Continue with Google
+        </button>
+        <button
+          type="button"
+          onClick={() => signIn("github", PROVIDER_RETURN)}
+          disabled={pending !== null}
+          className={OPTION}
+        >
+          <FaGithub size={20} />
+          Continue with GitHub
+        </button>
+      </div>
+    </Stage>
   );
 };
 

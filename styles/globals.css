@@ -145,19 +145,135 @@
 
   /* --- Sign-in stage ------------------------------------------------------ */
 
+  /* A dark cinema in real perspective. Everything stands at its own depth inside
+     .theatre-room, and walking in is that room moving towards the viewer. */
+  .theatre {
+    --depth: 1800px;
+    position: fixed;
+    inset: 0;
+    z-index: -10;
+    overflow: hidden;
+    background: #000;
+  }
+
+  /* svh, like the page the screen shows, so both have the same centre. */
+  .theatre-view {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 100svh;
+    perspective: 1000px;
+  }
+
+  .theatre-room {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+  }
+
+  /* Drawn once and then only moved, however large it gets on the way past. */
+  .theatre-room > * {
+    will-change: transform;
+  }
+
+  /* As big as the window, and so far away that it looks a third of the size. */
+  .theatre-screen,
+  .theatre-wall {
+    position: absolute;
+    inset: 0;
+    transform: translateZ(calc(-1 * var(--depth)));
+  }
+
+  .theatre-screen {
+    overflow: hidden;
+    background: var(--color-screen);
+  }
+
+  /* The light the screen throws on the wall around it. */
+  .theatre-wall {
+    inset: -60%;
+    transform: translateZ(calc(-1 * var(--depth) - 1px));
+    background: radial-gradient(
+      closest-side,
+      rgb(245 239 224 / 0.5) 25%,
+      rgb(150 70 50 / 0.3) 48%,
+      rgb(90 10 16 / 0.22) 70%,
+      transparent
+    );
+  }
+
+  /* The lit screen before the picture comes up. */
+  .theatre-light {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(#fffaf0, #f5efe0 45%, #cfc4ab);
+  }
+
+  /* A row of seats on both sides of the aisle, with a lamp on each wall and a
+     light at each end of the row, down by the floor. */
+  .theatre-row {
+    --seat: 15svh;
+    position: absolute;
+    inset: 20svh -60vw auto;
+    height: 130svh;
+    background:
+      radial-gradient(3vw 15svh at 13% 15svh, rgb(244 185 46 / 0.5), transparent),
+      radial-gradient(3vw 15svh at 87% 15svh, rgb(244 185 46 / 0.5), transparent),
+      radial-gradient(1.2svh 0.7svh at calc(50% - 11.5vw) 82svh, #ffe2a0 25%, transparent),
+      radial-gradient(1.2svh 0.7svh at calc(50% + 11.5vw) 82svh, #ffe2a0 25%, transparent);
+  }
+
+  .theatre-row::before,
+  .theatre-row::after {
+    content: "";
+    position: absolute;
+    top: 66svh;
+    bottom: 0;
+    width: calc(50% - 13vw);
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 75'%3E%3Cpath d='M5 75V22Q5 5 22 5H58Q75 5 75 22V75Z' fill='%23230409' stroke='%236d1a22' stroke-width='1.5'/%3E%3C/svg%3E")
+        0 0 / auto var(--seat) repeat-x,
+      linear-gradient(#0d0204, #000) 0 calc(var(--seat) - 1px) no-repeat;
+  }
+
+  .theatre-row::before {
+    left: 0;
+    background-position-x: right;
+  }
+
+  .theatre-row::after {
+    right: 0;
+  }
+
   /* Velvet folds: one repeating gradient for the pleats, one for the falloff. */
   .curtain-half {
+    --outwards: to left;
+    --trail: -5deg;
+    /* Starts outside the window, so the trailing hem never bares its edge. */
+    position: absolute;
+    top: 0;
+    left: -10%;
+    width: 60.5%;
+    /* Past the bottom, where a phone's toolbar can slide away. */
+    height: 125%;
+    transform-origin: left top;
     background-image:
       linear-gradient(to bottom, transparent 55%, rgb(0 0 0 / 0.55)),
       repeating-linear-gradient(
-        to right,
+        var(--outwards),
         var(--color-velvet-dark) 0,
         var(--color-velvet) 1.6rem,
         #a5101b 2.3rem,
         var(--color-velvet) 3rem,
         var(--color-velvet-dark) 4.6rem
       );
-    transition: transform 800ms cubic-bezier(0.7, 0, 0.3, 1);
+  }
+
+  .curtain-half[data-side="right"] {
+    --outwards: to right;
+    --trail: 5deg;
+    left: auto;
+    right: -10%;
+    transform-origin: right top;
   }
 
   /* Card stock with a half-moon bitten out of each end of the tear line. The two
@@ -208,8 +324,8 @@
     }
   }
 
-  /* data-torn is set once the sign-in succeeds; pages/auth.tsx waits for these
-     transitions before it navigates. */
+  /* data-torn is set once the sign-in succeeds. The pages wait ENTRANCE_MS, in
+     libs/entrance.ts, for all of this before they navigate. */
   [data-torn="true"] .ticket-stub {
     transform: translate(18%, 40%) rotate(16deg);
     opacity: 0;
@@ -250,16 +366,52 @@
   }
 
   [data-torn="true"] .curtain-half {
-    transition-delay: 480ms;
+    animation:
+      gather 1100ms cubic-bezier(0.6, 0, 0.3, 1) 450ms both,
+      step-aside 300ms linear 2150ms both;
   }
 
-  [data-torn="true"] .curtain-half[data-side="left"] {
-    transform: translateX(-101%);
+  [data-torn="true"] .theatre-row {
+    animation: step-aside 300ms linear 2150ms both;
   }
 
-  /* This half is mirrored, so "outwards" is negative here too. */
-  [data-torn="true"] .curtain-half[data-side="right"] {
-    transform: translateX(-101%);
+  [data-torn="true"] .theatre-room {
+    animation: walk-in 1850ms cubic-bezier(0.6, 0, 0.5, 1) 650ms both;
+  }
+
+  [data-torn="true"] .theatre-light,
+  [data-torn="true"] .theatre-wall {
+    animation: lights-down 550ms ease-in 1300ms both;
+  }
+}
+
+/* The cloth bunches up at its rail, and its hem trails behind. */
+@keyframes gather {
+  50% {
+    transform: scaleX(0.55) skewX(var(--trail));
+  }
+  100% {
+    transform: scaleX(0.25);
+  }
+}
+
+@keyframes walk-in {
+  100% {
+    transform: translateZ(var(--depth));
+  }
+}
+
+@keyframes lights-down {
+  100% {
+    opacity: 0;
+  }
+}
+
+/* By now the walk has left these behind. A browser that draws the room flat still
+   has them in front of the screen. */
+@keyframes step-aside {
+  100% {
+    opacity: 0;
   }
 }
 
@@ -272,6 +424,7 @@
   ::before,
   ::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     transition-delay: 0ms !important;

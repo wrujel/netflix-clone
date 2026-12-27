@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Navbar from "../../components/Navbar";
 import useSearch from "../../hooks/useSearch";
+import { viewer } from "../helpers/viewer";
 
 vi.mock("../../hooks/useCurrentUser", () => ({
-  default: () => ({ data: { name: "Ada" } }),
+  default: () => ({ data: viewer(), mutate: vi.fn() }),
 }));
 vi.mock("../../hooks/useMovies", () => ({
   default: () => ({
@@ -160,5 +161,15 @@ describe("Navbar", () => {
       "scroll",
       expect.any(Function),
     );
+  });
+
+  it("closes the account menu once somebody else is watching", async () => {
+    render(<Navbar />);
+    await userEvent.click(account());
+
+    await userEvent.click(screen.getByRole("button", { name: /Kid$/ }));
+
+    expect(account()).toHaveAttribute("aria-expanded", "false");
+    expect(document.cookie).toContain("profile=p2");
   });
 });

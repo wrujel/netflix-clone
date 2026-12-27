@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import prisma from "../../libs/prismadb";
 import bcrypt from "bcrypt";
+import guestAddress from "../../libs/guestEmail";
 
 // This endpoint returns credentials for a shared guest account.
 // It creates the guest account if it doesn't exist. The password is set to a random value
@@ -15,7 +16,7 @@ export default async function handler(
   }
 
   try {
-    const guestEmail = process.env.GUEST_EMAIL || "guest@example.com";
+    const guestEmail = guestAddress();
 
     // Reuse a fixed guest user row to avoid creating many users.
     let user = await prisma.user.findUnique({

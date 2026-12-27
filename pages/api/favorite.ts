@@ -2,8 +2,9 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { without } from "lodash";
 
 import prismadb from "../../libs/prismadb";
-import publicUser from "../../libs/publicUser";
 import serverAuth from "../../libs/serverAuth";
+import updateProfile from "../../libs/updateProfile";
+import viewerOf from "../../libs/viewerOf";
 
 export default async function handler(
   req: NextApiRequest,
@@ -11,7 +12,7 @@ export default async function handler(
 ) {
   try {
     if (req.method === "POST") {
-      const { user } = await serverAuth(req, res);
+      const { user, profile } = await serverAuth(req, res);
 
       const { movieId } = req.body;
 
@@ -25,22 +26,15 @@ export default async function handler(
         throw new Error("Invalid ID");
       }
 
-      const currentUser = await prismadb.user.update({
-        where: {
-          email: user.email || "",
-        },
-        data: {
-          favoriteIds: {
-            push: movieId,
-          },
-        },
+      const updatedUser = await updateProfile(user, profile.id, {
+        favoriteIds: { push: movieId },
       });
 
-      return res.status(200).json(publicUser(currentUser));
+      return res.status(200).json(viewerOf(updatedUser, profile.id));
     }
 
     if (req.method === "PATCH") {
-      const { user } = await serverAuth(req, res);
+      const { user, profile } = await serverAuth(req, res);
 
       const { movieId } = req.body;
 
@@ -54,18 +48,11 @@ export default async function handler(
         throw new Error("Invalid ID");
       }
 
-      const updatedFavoriteIds = without(user.favoriteIds, movieId);
-
-      const updatedUser = await prismadb.user.update({
-        where: {
-          email: user.email || "",
-        },
-        data: {
-          favoriteIds: updatedFavoriteIds,
-        },
+      const updatedUser = await updateProfile(user, profile.id, {
+        favoriteIds: { set: without(profile.favoriteIds, movieId) },
       });
 
-      return res.status(200).json(publicUser(updatedUser));
+      return res.status(200).json(viewerOf(updatedUser, profile.id));
     }
 
     return res.status(405).end();

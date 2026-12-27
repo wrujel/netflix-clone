@@ -4,6 +4,7 @@ import { createMocks, type RequestMethod } from "node-mocks-http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import handler from "../../pages/api/favorite";
+import { account, ada, kid, viewer } from "../helpers/viewer";
 
 const { serverAuth, findUnique, update } = vi.hoisted(() => ({
   serverAuth: vi.fn(),
@@ -27,101 +28,85 @@ describe("/api/favorite", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
-  describe("POST", () => {
-    it("pushes the movie onto the favourites list", async () => {
-      serverAuth.mockResolvedValueOnce({
-        user: { email: "viewer@example.com", favoriteIds: [] },
-      });
-      findUnique.mockResolvedValueOnce({ id: "m1" });
-      const updated = { id: "u1", favoriteIds: ["m1"] };
-      update.mockResolvedValueOnce({ ...updated, hashedPassword: "hash" });
-      const { req, res } = mocks("POST", { movieId: "m1" });
+  it("adds the movie to the list of the account's own profile", async () => {
+    serverAuth.mockResolvedValueOnce({ user: account(), profile: ada });
+    findUnique.mockResolvedValueOnce({ id: "m9" });
+    update.mockResolvedValueOnce(account({ favoriteIds: ["m1", "m9"] }));
+    const { req, res } = mocks("POST", { movieId: "m9" });
 
-      await handler(req, res);
+    await handler(req, res);
 
-      expect(findUnique).toHaveBeenCalledWith({ where: { id: "m1" } });
-      expect(update).toHaveBeenCalledWith({
-        where: { email: "viewer@example.com" },
-        data: { favoriteIds: { push: "m1" } },
-      });
-      expect(res._getStatusCode()).toBe(200);
-      expect(res._getJSONData()).toEqual(updated);
+    expect(findUnique).toHaveBeenCalledWith({ where: { id: "m9" } });
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: "u1" },
+      data: { favoriteIds: { push: "m9" } },
     });
+    expect(res._getStatusCode()).toBe(200);
+    const now = { ...ada, favoriteIds: ["m1", "m9"] };
+    expect(res._getJSONData()).toEqual(
+      viewer({ profile: now, profiles: [now, kid] }),
+    );
+  });
 
-    it("falls back to an empty email when the record has none", async () => {
-      serverAuth.mockResolvedValueOnce({
-        user: { email: null, favoriteIds: [] },
-      });
-      findUnique.mockResolvedValueOnce({ id: "m1" });
-      update.mockResolvedValueOnce({ id: "u1" });
-      const { req, res } = mocks("POST", { movieId: "m1" });
+  it("adds it to nobody else's list when another profile is watching", async () => {
+    serverAuth.mockResolvedValueOnce({ user: account(), profile: kid });
+    findUnique.mockResolvedValueOnce({ id: "m9" });
+    update.mockResolvedValueOnce(account());
+    const { req, res } = mocks("POST", { movieId: "m9" });
 
-      await handler(req, res);
+    await handler(req, res);
 
-      expect(update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { email: "" } })
-      );
-      expect(res._getStatusCode()).toBe(200);
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: "u1" },
+      data: {
+        profiles: {
+          updateMany: {
+            where: { id: "p2" },
+            data: { favoriteIds: { push: "m9" } },
+          },
+        },
+      },
     });
+    expect(res._getJSONData()).toMatchObject({ profile: kid });
+  });
 
-    it("answers 500 for an unknown movie id", async () => {
-      serverAuth.mockResolvedValueOnce({ user: { email: "v@example.com" } });
+  it("removes the movie from the list of whoever is watching", async () => {
+    serverAuth.mockResolvedValueOnce({ user: account(), profile: kid });
+    findUnique.mockResolvedValueOnce({ id: "m2" });
+    const now = { ...kid, favoriteIds: ["m3"] };
+    update.mockResolvedValueOnce(account({ profiles: [now] }));
+    const { req, res } = mocks("PATCH", { movieId: "m2" });
+
+    await handler(req, res);
+
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: "u1" },
+      data: {
+        profiles: {
+          updateMany: {
+            where: { id: "p2" },
+            data: { favoriteIds: { set: ["m3"] } },
+          },
+        },
+      },
+    });
+    expect(res._getStatusCode()).toBe(200);
+    expect(res._getJSONData()).toMatchObject({ profile: now });
+  });
+
+  it.each(["POST", "PATCH"] as const)(
+    "%s answers 500 for an unknown movie id",
+    async (method) => {
+      serverAuth.mockResolvedValueOnce({ user: account(), profile: ada });
       findUnique.mockResolvedValueOnce(null);
-      const { req, res } = mocks("POST", { movieId: "nope" });
+      const { req, res } = mocks(method, { movieId: "nope" });
 
       await handler(req, res);
 
       expect(update).not.toHaveBeenCalled();
       expect(res._getStatusCode()).toBe(500);
-    });
-  });
-
-  describe("PATCH", () => {
-    it("removes the movie from the favourites list", async () => {
-      serverAuth.mockResolvedValueOnce({
-        user: { email: "viewer@example.com", favoriteIds: ["m1", "m2"] },
-      });
-      findUnique.mockResolvedValueOnce({ id: "m1" });
-      const updated = { id: "u1", favoriteIds: ["m2"] };
-      update.mockResolvedValueOnce({ ...updated, hashedPassword: "hash" });
-      const { req, res } = mocks("PATCH", { movieId: "m1" });
-
-      await handler(req, res);
-
-      expect(update).toHaveBeenCalledWith({
-        where: { email: "viewer@example.com" },
-        data: { favoriteIds: ["m2"] },
-      });
-      expect(res._getStatusCode()).toBe(200);
-      expect(res._getJSONData()).toEqual(updated);
-    });
-
-    it("falls back to an empty email when the record has none", async () => {
-      serverAuth.mockResolvedValueOnce({
-        user: { email: undefined, favoriteIds: ["m1"] },
-      });
-      findUnique.mockResolvedValueOnce({ id: "m1" });
-      update.mockResolvedValueOnce({ id: "u1" });
-      const { req, res } = mocks("PATCH", { movieId: "m1" });
-
-      await handler(req, res);
-
-      expect(update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { email: "" } })
-      );
-    });
-
-    it("answers 500 for an unknown movie id", async () => {
-      serverAuth.mockResolvedValueOnce({ user: { email: "v@example.com" } });
-      findUnique.mockResolvedValueOnce(null);
-      const { req, res } = mocks("PATCH", { movieId: "nope" });
-
-      await handler(req, res);
-
-      expect(update).not.toHaveBeenCalled();
-      expect(res._getStatusCode()).toBe(500);
-    });
-  });
+    },
+  );
 
   it("rejects any other method", async () => {
     const { req, res } = mocks("GET");

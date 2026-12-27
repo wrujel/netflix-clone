@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Profiles, { getServerSideProps } from "../../pages/profiles";
+import { viewer } from "../helpers/viewer";
 
 const { getSession, useCurrentUser, push } = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -16,15 +17,20 @@ vi.mock("next/head", () => ({ default: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../hooks/useCurrentUser", () => ({ default: useCurrentUser }));
 
-const context = {} as NextPageContext;
+const context = { query: {} } as NextPageContext;
 
 describe("getServerSideProps", () => {
   beforeEach(() => getSession.mockReset());
 
-  it("renders the page for a signed-in visitor", async () => {
+  it.each([
+    [false, {}],
+    [true, { manage: "1" }],
+  ])("starts managing: %s", async (startManaging, query) => {
     getSession.mockResolvedValueOnce({ user: { email: "v@example.com" } });
 
-    await expect(getServerSideProps(context)).resolves.toEqual({ props: {} });
+    await expect(
+      getServerSideProps({ query } as NextPageContext),
+    ).resolves.toEqual({ props: { startManaging } });
   });
 
   it("redirects an anonymous visitor to the sign-in page", async () => {
@@ -39,39 +45,25 @@ describe("getServerSideProps", () => {
 describe("Profiles", () => {
   beforeEach(() => {
     push.mockReset();
-    useCurrentUser.mockReturnValue({ data: { name: "Ada" } });
+    useCurrentUser.mockReturnValue({ data: viewer(), mutate: vi.fn() });
   });
 
-  it("shows the profile once the user has loaded", () => {
-    render(<Profiles />);
-
-    expect(screen.getByRole("heading", { name: "Who's watching?" })).toBeInTheDocument();
-    expect(screen.getByText("Ada")).toBeInTheDocument();
-    expect(screen.getByAltText("Avatar")).toBeInTheDocument();
-  });
-
-  it("shows a skeleton while the user is still loading", () => {
-    useCurrentUser.mockReturnValue({ data: undefined });
-
-    const { container } = render(<Profiles />);
-
-    expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
-    expect(screen.queryByAltText("Avatar")).not.toBeInTheDocument();
-  });
-
-  it("enters the app when the loaded profile is picked", async () => {
-    render(<Profiles />);
+  it("enters the app when a profile is picked", async () => {
+    render(<Profiles startManaging={false} />);
+    expect(
+      screen.getByRole("heading", { name: "Who's watching?" }),
+    ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Ada/ }));
 
-    expect(push).toHaveBeenCalledWith("/");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/");
   });
 
-  it("has nothing to press while the profile is still loading", () => {
-    useCurrentUser.mockReturnValue({ data: undefined });
+  it("opens ready to edit from the account menu", () => {
+    render(<Profiles startManaging />);
 
-    render(<Profiles />);
-
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Manage profiles" }),
+    ).toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import { createMocks, type RequestMethod } from "node-mocks-http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import handler from "../../pages/api/current";
+import { account, kid, viewer } from "../helpers/viewer";
 
 const serverAuth = vi.hoisted(() => vi.fn());
 vi.mock("../../libs/serverAuth", () => ({ default: serverAuth }));
@@ -14,17 +15,14 @@ const mocks = (method: RequestMethod) =>
 describe("GET /api/current", () => {
   beforeEach(() => serverAuth.mockReset());
 
-  it("returns the authenticated user without the password hash", async () => {
-    const user = { id: "u1", name: "Ada" };
-    serverAuth.mockResolvedValueOnce({
-      user: { ...user, hashedPassword: "$2b$12$secret" },
-    });
+  it("returns who is watching, without the password hash", async () => {
+    serverAuth.mockResolvedValueOnce({ user: account(), profile: kid });
     const { req, res } = mocks("GET");
 
     await handler(req, res);
 
     expect(res._getStatusCode()).toBe(200);
-    expect(res._getJSONData()).toEqual(user);
+    expect(res._getJSONData()).toEqual(viewer({ profile: kid }));
   });
 
   it("rejects anything other than GET", async () => {

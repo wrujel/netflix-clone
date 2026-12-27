@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AiOutlineClose } from "react-icons/ai";
 import { BsChevronDown, BsSearch } from "react-icons/bs";
+import useCurrentUser from "../hooks/useCurrentUser";
 import useMovies from "../hooks/useMovies";
 import useSearch from "../hooks/useSearch";
 import rowId from "../libs/rowId";
@@ -14,6 +15,7 @@ const TOP_OFFSET = 66;
 
 const Navbar = () => {
   const { rows } = useMovies();
+  const { data: viewer } = useCurrentUser();
   const { query, setQuery } = useSearch();
   const [openMenu, setOpenMenu] = useState<"browse" | "account" | null>(null);
   const [searching, setSearching] = useState(false);
@@ -166,13 +168,16 @@ const Navbar = () => {
               className="flex items-center gap-2 rounded-md"
             >
               <span className="block size-8 overflow-hidden rounded-md">
-                <Avatar />
+                <Avatar name={viewer?.profile.avatar} />
               </span>
               <BsChevronDown
                 className={`transition ${openMenu === "account" ? "rotate-180" : ""}`}
               />
             </button>
-            <AccountMenu visible={openMenu === "account"} />
+            <AccountMenu
+              visible={openMenu === "account"}
+              onSwitch={() => setOpenMenu(null)}
+            />
           </div>
         </div>
       </nav>

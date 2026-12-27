@@ -12,12 +12,12 @@ export default async function handler(
       return res.status(405).end();
     }
 
-    const { user } = await serverAuth(req, res);
+    const { profile } = await serverAuth(req, res);
 
     const favoritedMovies = await prismadb.movie.findMany({
       where: {
         id: {
-          in: user?.favoriteIds,
+          in: profile.favoriteIds,
         },
       },
     });

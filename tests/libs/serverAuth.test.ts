@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import serverAuth from "../../libs/serverAuth";
+import { account, ada, kid } from "../helpers/viewer";
 
 const { getServerSession, findUnique } = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("../../pages/api/auth/[...nextauth]", () => ({
   authOptions: { providers: [] },
 }));
 
-const req = {} as NextApiRequest;
+const req = { cookies: {} } as NextApiRequest;
 const res = {} as NextApiResponse;
 
 describe("serverAuth", () => {
@@ -26,17 +27,34 @@ describe("serverAuth", () => {
   });
 
   it("returns the user behind a valid session", async () => {
-    const user = { id: "u1", email: "viewer@example.com" };
+    const user = account();
     getServerSession.mockResolvedValueOnce({ user: { email: user.email } });
     findUnique.mockResolvedValueOnce(user);
 
-    await expect(serverAuth(req, res)).resolves.toEqual({ user });
+    await expect(serverAuth(req, res)).resolves.toEqual({
+      user,
+      profile: ada,
+    });
     expect(getServerSession).toHaveBeenCalledWith(req, res, {
       providers: [],
     });
     expect(findUnique).toHaveBeenCalledWith({
       where: { email: user.email },
     });
+  });
+
+  it.each([
+    ["the remembered profile", "p2", kid],
+    ["the first one when the remembered profile isn't theirs", "p9", ada],
+  ])("has %s watching", async (_label, cookie, profile) => {
+    getServerSession.mockResolvedValueOnce({
+      user: { email: "ada@example.com" },
+    });
+    findUnique.mockResolvedValueOnce(account());
+
+    await expect(
+      serverAuth({ cookies: { profile: cookie } } as never, res),
+    ).resolves.toMatchObject({ profile });
   });
 
   it.each([

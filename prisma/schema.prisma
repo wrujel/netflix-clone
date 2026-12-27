@@ -10,6 +10,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// Someone else who watches on the account, with their own list.
+type Profile {
+  id          String
+  name        String
+  avatar      String
+  favoriteIds String[] @db.ObjectId
+}
+
 model User {
   id             String    @id @default(auto()) @map("_id") @db.ObjectId
   name           String
@@ -22,6 +30,11 @@ model User {
   sessions       Session[]
   accounts       Account[]
   favoriteIds    String[]  @db.ObjectId
+
+  // The account itself is the first profile: its name, avatar and favoriteIds.
+  // These two came later, so older rows don't have them.
+  avatar   String?
+  profiles Profile[]
 }
 
 model Account {
