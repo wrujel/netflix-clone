@@ -1,7 +1,7 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { AiOutlineArrowLeft } from "react-icons/ai";
-import ReactPlayer from "react-player";
+import FullPlayer from "../../components/FullPlayer";
 import Loading from "../../components/Loading";
 import useMovie from "../../hooks/useMovie";
 
@@ -35,16 +35,7 @@ const Watch = () => {
             This title didn&apos;t load. Go back and pick it again.
           </p>
         ) : movie ? (
-          <ReactPlayer
-            loop
-            playing
-            volume={0.5}
-            muted
-            controls
-            src={movie.videoUrl}
-            width="100%"
-            height="100%"
-          />
+          <FullPlayer key={movie.id} src={movie.videoUrl} />
         ) : (
           <Loading message="Loading title" />
         )}

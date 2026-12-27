@@ -7,6 +7,7 @@ type ReactPlayerStubProps = {
   volume?: number;
   width?: number | string;
   height?: number | string;
+  onPlay?: () => void;
 };
 
 /**
@@ -23,6 +24,7 @@ const ReactPlayerStub = ({
   volume,
   width,
   height,
+  onPlay,
 }: ReactPlayerStubProps) => (
   <video
     data-testid="react-player"
@@ -30,6 +32,7 @@ const ReactPlayerStub = ({
     loop={loop}
     muted={muted}
     controls={controls}
+    onPlay={onPlay}
     data-playing={playing ? "true" : "false"}
     data-volume={volume}
     data-width={width}
