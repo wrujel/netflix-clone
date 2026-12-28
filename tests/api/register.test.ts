@@ -49,11 +49,51 @@ describe("POST /api/register", () => {
         name: "Ada",
         hashedPassword: "hashed-secret",
         image: "",
-        emailVerified: expect.any(Date),
+        emailVerified: null,
       },
     });
     expect(res._getStatusCode()).toBe(200);
     expect(res._getJSONData()).toEqual(created);
+  });
+
+  it("trims and lowercases the email before storing it", async () => {
+    findUnique.mockResolvedValueOnce(null);
+    hash.mockResolvedValueOnce("hashed-secret");
+    create.mockResolvedValueOnce({ id: "u1", email: "new@example.com" });
+    const { req, res } = mocks("POST", {
+      email: "  New@Example.COM ",
+      password: "secret",
+      name: "Ada",
+    });
+
+    await handler(req, res);
+
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { email: "new@example.com" },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        email: "new@example.com",
+        name: "Ada",
+        hashedPassword: "hashed-secret",
+        image: "",
+        emailVerified: null,
+      },
+    });
+    expect(res._getStatusCode()).toBe(200);
+  });
+
+  it("answers 400 when the email is malformed", async () => {
+    const { req, res } = mocks("POST", {
+      email: "not-an-email",
+      password: "secret",
+    });
+
+    await handler(req, res);
+
+    expect(res._getStatusCode()).toBe(400);
+    expect(res._getJSONData()).toEqual({ error: "Enter a valid email" });
+    expect(findUnique).not.toHaveBeenCalled();
   });
 
   it("rejects anything other than POST", async () => {

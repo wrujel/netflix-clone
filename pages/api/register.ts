@@ -5,17 +5,25 @@ import publicUser from "../../libs/publicUser";
 
 export default async function handler(
   req: NextApiRequest,
-  res: NextApiResponse
+  res: NextApiResponse,
 ) {
   if (req.method !== "POST") {
     return res.status(405).end();
   }
 
   try {
-    const { email, password, name } = req.body;
+    const { email: rawEmail, password, name } = req.body;
+    const email = String(rawEmail ?? "")
+      .trim()
+      .toLowerCase();
 
     if (!email || !password) {
       res.status(400).json({ error: "Email and password are required" });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: "Enter a valid email" });
       return;
     }
 
@@ -37,7 +45,7 @@ export default async function handler(
         name,
         hashedPassword,
         image: "",
-        emailVerified: new Date(),
+        emailVerified: null,
       },
     });
 

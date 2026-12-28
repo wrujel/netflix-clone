@@ -2,11 +2,19 @@
 import type { AuthOptions } from "next-auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { NextAuth, PrismaAdapter, compare, findUnique, githubEmail } = vi.hoisted(() => ({
+const {
+  NextAuth,
+  PrismaAdapter,
+  compare,
+  findUnique,
+  accountFindUnique,
+  githubEmail,
+} = vi.hoisted(() => ({
   NextAuth: vi.fn(() => "next-auth-handler"),
   PrismaAdapter: vi.fn(() => ({ name: "prisma-adapter" })),
   compare: vi.fn(),
   findUnique: vi.fn(),
+  accountFindUnique: vi.fn(),
   githubEmail: vi.fn(),
 }));
 
@@ -15,7 +23,10 @@ vi.mock("@next-auth/prisma-adapter", () => ({ PrismaAdapter }));
 vi.mock("bcrypt", () => ({ compare }));
 vi.mock("../../libs/githubEmail", () => ({ default: githubEmail }));
 vi.mock("../../libs/prismadb", () => ({
-  default: { user: { findUnique } },
+  default: {
+    user: { findUnique },
+    account: { findUnique: accountFindUnique },
+  },
 }));
 
 const OAUTH_ENV = [
@@ -33,7 +44,7 @@ const loadAuthOptions = async (): Promise<AuthOptions> => {
 
 type Authorize = (
   credentials: Record<string, string> | undefined,
-  req: unknown
+  req: unknown,
 ) => Promise<unknown>;
 
 /**
@@ -44,7 +55,7 @@ type Authorize = (
 const authorizeOf = async (): Promise<Authorize> => {
   const options = await loadAuthOptions();
   const credentials = options.providers.find(
-    (provider) => provider.id === "credentials"
+    (provider) => provider.id === "credentials",
   ) as unknown as { options: { authorize: Authorize } };
   return credentials.options.authorize;
 };
@@ -55,6 +66,7 @@ describe("NextAuth configuration", () => {
     PrismaAdapter.mockClear();
     compare.mockReset();
     findUnique.mockReset();
+    accountFindUnique.mockReset();
     for (const key of OAUTH_ENV) vi.stubEnv(key, undefined);
   });
 
@@ -66,7 +78,10 @@ describe("NextAuth configuration", () => {
       "google",
       "credentials",
     ]);
-    expect(PrismaAdapter).toHaveBeenCalledWith({ user: { findUnique } });
+    expect(PrismaAdapter).toHaveBeenCalledWith({
+      user: { findUnique },
+      account: { findUnique: accountFindUnique },
+    });
     expect(options.adapter).toEqual({ name: "prisma-adapter" });
     expect(options.session).toEqual({ strategy: "jwt" });
     expect(options.pages).toEqual({ signIn: "/auth" });
@@ -129,6 +144,92 @@ describe("NextAuth configuration", () => {
     expect(profile).toEqual({ id: 7, login: "ada", email: "main@example.com" });
   });
 
+  describe("signIn callback", () => {
+    const gateOf = async () =>
+      (await loadAuthOptions()).callbacks!.signIn! as (
+        params: any,
+      ) => Promise<boolean | string>;
+
+    const oauth = (provider: string, over: Record<string, unknown> = {}) => ({
+      user: { email: "person@example.com" },
+      account: { type: "oauth", provider, providerAccountId: "acc-1" },
+      profile: { email_verified: true },
+      ...over,
+    });
+
+    it("lets a non-OAuth sign-in straight through", async () => {
+      const gate = await gateOf();
+
+      await expect(gate({ user: {}, account: null })).resolves.toBe(true);
+      await expect(
+        gate({
+          user: {},
+          account: { type: "credentials", provider: "credentials" },
+        }),
+      ).resolves.toBe(true);
+      expect(accountFindUnique).not.toHaveBeenCalled();
+    });
+
+    it("blocks Google when the email is not verified", async () => {
+      const gate = await gateOf();
+
+      await expect(
+        gate({
+          user: { email: "p@example.com" },
+          account: {
+            type: "oauth",
+            provider: "google",
+            providerAccountId: "g1",
+          },
+          profile: undefined,
+        }),
+      ).resolves.toBe("/auth?error=AccessDenied");
+      expect(accountFindUnique).not.toHaveBeenCalled();
+    });
+
+    it("admits a verified Google user who has no account yet", async () => {
+      accountFindUnique.mockResolvedValueOnce(null);
+      findUnique.mockResolvedValueOnce(null);
+      const gate = await gateOf();
+
+      await expect(gate(oauth("google"))).resolves.toBe(true);
+    });
+
+    it("admits a visitor whose provider identity is already linked", async () => {
+      accountFindUnique.mockResolvedValueOnce({ userId: "u1" });
+      const gate = await gateOf();
+
+      await expect(gate(oauth("github"))).resolves.toBe(true);
+      expect(findUnique).not.toHaveBeenCalled();
+    });
+
+    it("admits an OAuth profile that carries no email", async () => {
+      accountFindUnique.mockResolvedValueOnce(null);
+      const gate = await gateOf();
+
+      await expect(gate(oauth("github", { user: {} }))).resolves.toBe(true);
+      expect(findUnique).not.toHaveBeenCalled();
+    });
+
+    it("blocks linking into an existing password account", async () => {
+      accountFindUnique.mockResolvedValueOnce(null);
+      findUnique.mockResolvedValueOnce({ hashedPassword: "hashed" });
+      const gate = await gateOf();
+
+      await expect(gate(oauth("github"))).resolves.toBe(
+        "/auth?error=OAuthAccountNotLinked",
+      );
+    });
+
+    it("links into an existing OAuth-only account", async () => {
+      accountFindUnique.mockResolvedValueOnce(null);
+      findUnique.mockResolvedValueOnce({ hashedPassword: null });
+      const gate = await gateOf();
+
+      await expect(gate(oauth("github"))).resolves.toBe(true);
+    });
+  });
+
   describe("credentials authorize()", () => {
     const valid = { email: "viewer@example.com", password: "secret" };
 
@@ -153,9 +254,9 @@ describe("NextAuth configuration", () => {
     ])("rejects %s", async (_label, credentials) => {
       const authorize = await authorizeOf();
 
-      await expect(
-        authorize(credentials, {})
-      ).rejects.toThrow("Email and password are required");
+      await expect(authorize(credentials, {})).rejects.toThrow(
+        "Email and password are required",
+      );
       expect(findUnique).not.toHaveBeenCalled();
     });
 
@@ -165,7 +266,7 @@ describe("NextAuth configuration", () => {
       const authorize = await authorizeOf();
 
       await expect(authorize(valid, {})).rejects.toThrow(
-        "Email or password is incorrect"
+        "Email or password is incorrect",
       );
       expect(compare).not.toHaveBeenCalled();
     });
@@ -176,7 +277,7 @@ describe("NextAuth configuration", () => {
       const authorize = await authorizeOf();
 
       await expect(authorize(valid, {})).rejects.toThrow(
-        "Email or password is incorrect"
+        "Email or password is incorrect",
       );
       expect(compare).not.toHaveBeenCalled();
     });
@@ -188,7 +289,7 @@ describe("NextAuth configuration", () => {
       const authorize = await authorizeOf();
 
       await expect(authorize(valid, {})).rejects.toThrow(
-        "Email or password is incorrect"
+        "Email or password is incorrect",
       );
     });
   });
