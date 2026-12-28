@@ -333,7 +333,7 @@ This project is licensed under the [MIT License](LICENSE).
 
 <!-- Status badges -->
 [demo]: https://img.shields.io/badge/🚀%20Live%20Demo-Click%20Here-blue?style=for-the-badge
-[demo-link]: https://movies-app-o2ff-git-main-wrujels-projects.vercel.app/
+[demo-link]: https://movies-app-demo-test.vercel.app/
 [status]: https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fwrujel%2Fmonitor-repos%2Fmain%2Fdata%2Fnetflix-clone.json
 [status-link]: https://github.com/wrujel/monitor-repos
 [deploy]: https://img.shields.io/github/deployments/wrujel/netflix-clone/production?style=for-the-badge&label=Deploy
