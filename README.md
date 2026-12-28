@@ -67,7 +67,8 @@
 ## Features
 
 - [x] Authentication with Next-Auth (JWT strategy)
-- [x] Cinema-ticket sign-in: the stub prints your name and a seat as you type, a refused sign-in is stamped "Void", and the ticket tears as the curtain opens
+- [x] Cinema-ticket sign-in: the stub prints your name and a seat as you type, and a refused sign-in is stamped "Void"
+- [x] Cinema entrance: the ticket tears, the curtain opens and the view moves down the aisle into the screen
 - [x] Guest pass for one-click access
 - [x] Google and GitHub OAuth login
 - [x] Email and password login and registration
@@ -77,7 +78,8 @@
 - [x] Search by title that ignores capitals and accents
 - [x] Full-page player (React Player) that starts with sound whenever the browser allows it
 - [x] Add and remove titles from My List
-- [x] "Who's watching?" profile page
+- [x] Up to five profiles per account, each with a name, one of eight avatars and its own My List (the shared guest account has just one)
+- [x] "Who's watching?" page to pick, add, edit and delete profiles, and a switcher in the account menu
 - [x] Catalog script that checks every link before it writes to the database
 - [x] Browse menu that jumps to any row
 - [x] Responsive design with Tailwind CSS
@@ -183,7 +185,8 @@ To run this project, you will need to add the following environment variables to
 /
 ├── components/
 │   ├── auth/
-│   │   ├── Curtain.tsx
+│   │   ├── Stage.tsx
+│   │   ├── Theatre.tsx
 │   │   └── Ticket.tsx
 │   ├── AccountMenu.tsx
 │   ├── Billboard.tsx
@@ -195,7 +198,9 @@ To run this project, you will need to add the following environment variables to
 │   ├── MovieCard.tsx
 │   ├── MovieList.tsx
 │   ├── Navbar.tsx
+│   ├── ProfileForm.tsx
 │   ├── SearchResults.tsx
+│   ├── WhosWatching.tsx
 │   └── ...
 ├── hooks/
 │   ├── useBillboard.ts
@@ -204,11 +209,13 @@ To run this project, you will need to add the following environment variables to
 │   ├── useInfoModal.ts
 │   ├── useMovie.ts
 │   ├── useMovies.ts
+│   ├── useProfiles.ts
 │   └── useSearch.ts
 ├── libs/
 │   ├── fetcher.ts
 │   ├── githubEmail.ts
 │   ├── prismadb.ts
+│   ├── profiles.ts
 │   ├── serverAuth.ts
 │   └── ...
 ├── pages/
@@ -218,6 +225,9 @@ To run this project, you will need to add the following environment variables to
 │   │   ├── movies/
 │   │   │   ├── index.ts
 │   │   │   └── [movieId].ts
+│   │   ├── profiles/
+│   │   │   ├── index.ts
+│   │   │   └── [profileId].ts
 │   │   ├── current.ts
 │   │   ├── favorite.ts
 │   │   ├── favorites.ts
@@ -228,6 +238,7 @@ To run this project, you will need to add the following environment variables to
 │   │   └── [movieId].tsx
 │   ├── _app.tsx
 │   ├── auth.tsx
+│   ├── enter.tsx
 │   ├── index.tsx
 │   └── profiles.tsx
 ├── prisma/
@@ -255,17 +266,22 @@ You can check out the demo:
 
 ## API Reference
 
-| Method  | Endpoint          | Description                         | Auth Required |
-| :------ | :---------------- | :---------------------------------- | :-----------: |
-| `POST`  | `/api/register`   | Register a new user                 |      No       |
-| `POST`  | `/api/guest`      | Get guest account credentials       |      No       |
-| `GET`   | `/api/current`    | Get current authenticated user      |      Yes      |
-| `GET`   | `/api/movies`     | List all movies                     |      Yes      |
-| `GET`   | `/api/movies/:id` | Get movie by ID                     |      Yes      |
-| `GET`   | `/api/random`     | Get a random billboard movie        |      Yes      |
-| `POST`  | `/api/favorite`   | Add a movie to favorites            |      Yes      |
-| `PATCH` | `/api/favorite`   | Remove a movie from favorites       |      Yes      |
-| `GET`   | `/api/favorites`  | List current user's favorite movies |      Yes      |
+| Method   | Endpoint            | Description                                                 | Auth Required |
+| :------- | :------------------ | :---------------------------------------------------------- | :-----------: |
+| `POST`   | `/api/register`     | Register a new user                                         |      No       |
+| `POST`   | `/api/guest`        | Get guest account credentials                               |      No       |
+| `GET`    | `/api/current`      | Get the signed-in account, its profiles and who is watching |      Yes      |
+| `POST`   | `/api/profiles`     | Add a profile                                               |      Yes      |
+| `PATCH`  | `/api/profiles/:id` | Change a profile's name and avatar                          |      Yes      |
+| `DELETE` | `/api/profiles/:id` | Delete a profile and its My List                            |      Yes      |
+| `GET`    | `/api/movies`       | List all movies                                             |      Yes      |
+| `GET`    | `/api/movies/:id`   | Get movie by ID                                             |      Yes      |
+| `GET`    | `/api/random`       | Get a random billboard movie                                |      Yes      |
+| `POST`   | `/api/favorite`     | Add a movie to the current profile's favorites              |      Yes      |
+| `PATCH`  | `/api/favorite`     | Remove a movie from the current profile's favorites         |      Yes      |
+| `GET`    | `/api/favorites`    | List the current profile's favorite movies                  |      Yes      |
+
+The browser remembers who is watching in the `profile` cookie. An account's first profile is the account itself, so it can't be deleted, and the shared guest account can't add or edit profiles.
 
 ## Contributing
 
