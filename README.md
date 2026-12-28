@@ -11,7 +11,7 @@
   <a href='/'>
     <img
       src='screenshot.webp'
-      alt='Netflix clone home page with a full-width Tears of Steel hero, Play and More Info buttons, and an Action row of movie thumbnails below.'
+      alt='Netflix clone home page with a full-width Sprite Fright hero, Play and More info buttons, and a Marvel row of trailer cards below.'
       width='100%'
     />
   </a>
